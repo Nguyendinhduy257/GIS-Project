@@ -16,7 +16,9 @@ Phạm vi: **31 polygon phân tích** = 30 đơn vị cấp huyện cũ (12 qu�
 | Ô hợp lệ để chấm điểm | 52.095 |
 | Diện tích vùng hợp lệ | 3.351,5 km² |
 | Dân số trong ô hợp lệ | 8.340.509 |
-| Trạm sạc hiện có | 332 (256 nằm trong vùng) |
+| Trạm sạc hiện có | 332 (256 trong ranh giới polygon; 257 rơi vào ô lưới) |
+| Kiểm chứng (trạm hiện có) | Toàn thành phố: 0,912 · Nội bộ quận: 0,746 |
+| Độ ổn định MAUP (200/250/500 m) | Spearman ρ ≥ 0,9992 · Top 5 quận giữ nguyên 5/5 |
 | Ô đạt từ 65 điểm | 3.717 (7,1%) |
 | Điểm cao nhất | 94,8 |
 
@@ -205,9 +207,12 @@ Overpass hay trả lỗi 502 — notebook có cơ chế thử lại và đổi m
 
 | Tệp | Nội dung |
 |---|---|
+| `ket_qua/hn_luoi_diem.gpkg` | CSDL không gian đầu ra (`EPSG:32648`: `luoi_diem`, `ranh_gioi`, `top10`) |
+| `ket_qua/hn_ban_do_tinh.png` | Bản đồ tĩnh chuẩn bản đồ học (300 dpi, thước tỷ lệ, hướng Bắc, chú giải `NaN`) |
 | `ket_qua/hn_tong_hop_quan.csv` | Tổng hợp 31 khu vực: số ô, điểm trung bình, ô tốt, dân số, trạm |
 | `ket_qua/hn_top10_toan_thanh.csv` | 10 vị trí tốt nhất toàn thành phố |
 | `ket_qua/hn_top3_moi_quan.csv` | 3 vị trí tốt nhất mỗi khu vực (93 dòng) |
+| `ket_qua/hn_maup.csv` | Thử nghiệm độ nhạy kích thước lưới MAUP (`200 m / 250 m / 500 m`) |
 | `ket_qua/hn_ban_do.html` | Bản đồ tương tác (51 MB — GitHub không xem trước được) |
 | `ket_qua/hn_so_sanh_quan.png` | Biểu đồ so sánh giữa các khu vực |
 | `ket_qua/hn_do_nhay.png` | Biểu đồ phân tích độ nhạy |
@@ -255,7 +260,7 @@ rồi mở http://localhost:8000/tro_choi_hn/
 |---|---|---|
 | Dân số raster 2020 | [WorldPop](https://www.worldpop.org/) – `vnm_ppp_2020.tif` | CC BY 4.0 |
 | Ranh giới, đường, POI, chung cư, trạm sạc | OpenStreetMap qua Overpass API | ODbL |
-| Trạm sạc nhập tay | Nhóm thu thập, `du_lieu/charging_manual.csv` | — |
+| Trạm sạc nhập tay | Tổng hợp thủ công từ bản đồ trạm sạc công khai (chủ yếu VinFast, 29/10/2026), `du_lieu/charging_manual.csv` (359 điểm, `EPSG:4326`) | Nghiên cứu học thuật (không thương mại) |
 
 ### 7.2. Phiên bản thư viện
 

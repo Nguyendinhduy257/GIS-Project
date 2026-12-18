@@ -1,8 +1,10 @@
-# Khung báo cáo
+# Khung báo cáo (theo quy trình 8 bước GIS)
 
-1. Mở đầu: lý do chọn đề, mục tiêu, phạm vi (nêu cách xác định ranh giới hai quận cũ).
-2. Cơ sở lý thuyết: GIS, vector và raster, hệ tọa độ (vì sao dùng UTM 48N), buffer và overlay, MCDA và AHP.
-3. Dữ liệu và công cụ: nguồn, năm, độ phân giải, hạn chế của OSM và WorldPop.
-4. Phương pháp: 5 tiêu chí, chia lưới 250 m, chuẩn hóa (phân vị 5 và 95, trần 2 km), trọng số AHP và CR, điều kiện loại trừ.
-5. Kết quả: bản đồ điểm, top 10 (`ket_qua/top10.csv`), độ nhạy (`ket_qua/do_nhay.png`), kiểm chứng bằng trạm sạc hiện có.
-6. Kết luận và hướng phát triển: hạn chế dữ liệu, thêm giá đất và lưu lượng giao thông.
+1. **Bước 1 – Xác định bài toán, mục tiêu, phạm vi:** Lý do chọn đề tài, mục tiêu chấm điểm đa tiêu chí trạm sạc xe điện, phạm vi 31 đơn vị (30 quận/huyện/thị xã cũ + phường Lý Thái Tổ) và cách tách ranh giới hình học.
+2. **Bước 2 – Thu thập dữ liệu và siêu dữ liệu:** Bảng siêu dữ liệu đầy đủ 9 lớp dữ liệu (tệp, nguồn, ngày thu thập/phiên bản, CRS gốc → CRS phân tích, độ phân giải/độ chính xác, giấy phép), nguồn gốc và giấy phép `du_lieu/charging_manual.csv` (359 điểm), cùng hạn chế của OSM và WorldPop.
+3. **Bước 3 – Tiền xử lý (CRS, làm sạch, topology):** Chuẩn hóa về `EPSG:32648` (UTM 48N), tách phường Lý Thái Tổ khỏi Hoàn Kiếm, gộp và khử trùng lớp OSM (`normalize` + `to_wkb`) và trạm sạc (~5 m), kiểm tra topology toàn bộ 31 polygon (`is_valid`, chồng lấn ngưỡng > 1 m², khe hở nội vùng, tổng diện tích).
+4. **Bước 4 – Tổ chức cơ sở dữ liệu không gian:** Lưu trữ đầu vào dạng GeoPackage theo từng khu vực (`du_lieu/hn/<slug>/*.gpkg`), raster đã cắt (`du_lieu/hn/pop_clip.tif`), và xuất CSDL kết quả hoàn chỉnh `ket_qua/hn_luoi_diem.gpkg` (3 layer: `luoi_diem`, `ranh_gioi`, `top10` ở `EPSG:32648`).
+5. **Bước 5 – Phân tích không gian:** Sinh lưới 250 m (54.779 ô), tính 5 tiêu chí (quy tắc `zonal_stats` `all_touched=False` từ pixel ~100 m vào ô 250 m; khoảng cách Euclid `STRtree` và giả định so với network distance), chuẩn hóa log1p + phân vị (p5–p95/p99) + trần 2.000 m, loại trừ ô mặt nước > 50% (2.684 ô), trọng số AHP (CR = 0,003).
+6. **Bước 6 – Đánh giá độ tin cậy và kiểm chứng:** Phân tích độ nhạy Monte Carlo 1.000 lần (±20% trọng số), kiểm chứng bằng trạm sạc hiện có trên cả toàn thành phố (`0,912`) và **trong nội bộ từng quận** (`0,746` để thoát vòng lặp mật độ OSM), và thử nghiệm **MAUP** với lưới `200 m / 250 m / 500 m` (`ket_qua/hn_maup.csv`, Spearman ρ ≥ `0,9992`).
+7. **Bước 7 – Bản đồ học và trực quan hóa:** Xuất bản đồ tĩnh chuẩn bản đồ học `ket_qua/hn_ban_do_tinh.png` (300 dpi, phân lớp rõ ràng, chú giải riêng cho ô `NaN`, thước tỷ lệ km, mũi tên hướng Bắc, thanh màu, thông tin CRS), bản đồ tương tác `ket_qua/hn_ban_do.html`, biểu đồ `ket_qua/hn_so_sanh_quan.png` và `ket_qua/hn_do_nhay.png`.
+8. **Bước 8 – Sản phẩm và tài liệu:** Tổng hợp bộ sản phẩm bàn giao (`ket_qua/hn_luoi_diem.gpkg`, các bảng CSV, bản đồ tĩnh/tương tác, web `tro_choi_hn/`), đối chiếu khung báo cáo và báo cáo đầy đủ (`bao_cao/bao_cao.md`), hướng phát triển (giá đất, lưu lượng giao thông, network distance).

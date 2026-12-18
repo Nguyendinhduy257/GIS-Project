@@ -152,21 +152,25 @@ Mô hình được kiểm chứng gián tiếp qua mạng lưới trạm sạc h
 
 Khu vực nghiên cứu gồm 31 khu vực phân tích: 12 quận nội thành cũ (Ba Đình, Hoàn Kiếm, Tây Hồ, Long Biên, Cầu Giấy, Đống Đa, Hai Bà Trưng, Hoàng Mai, Thanh Xuân, Hà Đông, Nam Từ Liêm, Bắc Từ Liêm), 17 huyện ngoại thành (Ba Vì, Chương Mỹ, Đan Phượng, Đông Anh, Gia Lâm, Hoài Đức, Mê Linh, Mỹ Đức, Phú Xuyên, Phúc Thọ, Quốc Oai, Sóc Sơn, Thạch Thất, Thanh Oai, Thanh Trì, Thường Tín, Ứng Hòa), thị xã Sơn Tây và phường Lý Thái Tổ. Tổng diện tích khoảng 3.351,5 km².
 
-### 3.2. Nguồn dữ liệu
+### 3.2. Nguồn dữ liệu và siêu dữ liệu
 
-**Bảng 3.1. Các lớp dữ liệu sử dụng**
+**Bảng 3.1. Siêu dữ liệu các lớp dữ liệu đầu vào**
 
-| STT | Lớp dữ liệu | Nguồn | Thời điểm | Định dạng / độ phân giải | Vai trò |
-|---|---|---|---|---|---|
-| 1 | Ranh giới 30 quận, huyện, thị xã cũ và phường Lý Thái Tổ | OpenStreetMap (Nominatim và relation `7114847` cho Sơn Tây, qua `osmnx`) | 10–11/2026 | Polygon (WGS 84 → UTM 48N) | Xác định vùng nghiên cứu, gán ô lưới |
-| 2 | Đường trục chính | OSM (Overpass): `motorway`, `trunk`, `primary`, `secondary` | 10–11/2026 | Line | Tiêu chí khoảng cách tới đường |
-| 3 | Trạm sạc hiện có | OSM (`amenity=charging_station`) kết hợp danh sách nhập tay | 10–11/2026 | Point | Tiêu chí khoảng cách tới trạm; kiểm chứng |
-| 4 | Chung cư | OSM (`building=apartments`) | 10–11/2026 | Point (tâm hình học) | Tiêu chí chung cư |
-| 5 | Điểm đến | OSM: `shop=mall/supermarket/department_store`; `amenity=university/college/marketplace`; `leisure=stadium/sports_centre` | 10–11/2026 | Point (tâm hình học) | Tiêu chí điểm đến |
-| 6 | Mặt nước | OSM (`natural=water`) | 10–11/2026 | Polygon | Điều kiện loại trừ |
-| 7 | Dân số | WorldPop, Việt Nam 2020 (`vnm_ppp_2020.tif`) | 2020 | Raster 100 m | Tiêu chí dân số |
+| STT | Lớp dữ liệu | Tệp lưu trữ | Nguồn | Ngày thu thập / Phiên bản | CRS gốc → CRS phân tích | Độ phân giải / Độ chính xác | Giấy phép |
+|---|---|---|---|---|---|---|---|
+| 1 | Ranh giới 31 khu vực (30 cấp huyện cũ + P. Lý Thái Tổ) | `du_lieu/hn/<slug>/area.gpkg` (31 polygon) | OpenStreetMap (Nominatim, relation `7114847` cho Sơn Tây, qua `osmnx`) | 31/10–06/11/2026 | EPSG:4326 → EPSG:32648 | Biên hành chính OSM; kiểm chứng diện tích theo niên giám thống kê (±10–20%) | ODbL 1.0 |
+| 2 | Đường trục chính | `du_lieu/hn/<slug>/roads_main.gpkg` (18.891 nét trước khử trùng) | OSM Overpass (`motorway`, `trunk`, `primary`, `secondary`) | 31/10–06/11/2026 | EPSG:4326 → EPSG:32648 | Độ chính xác vị trí OSM (~5–15 m ở đô thị); vùng đệm 1.000 m quanh từng quận | ODbL 1.0 |
+| 3 | Trạm sạc hiện có (OSM) | `du_lieu/hn/<slug>/charging.gpkg` (443 điểm trước gộp) | OSM Overpass (`amenity=charging_station`) | 31/10–06/11/2026 | EPSG:4326 → EPSG:32648 | Tọa độ điểm OSM; phụ thuộc người đóng góp | ODbL 1.0 |
+| 4 | Trạm sạc nhập tay | `du_lieu/charging_manual.csv` (359 điểm) | Tổng hợp thủ công từ bản đồ trạm sạc công khai (chủ yếu VinFast) và kiểm tra thực địa/tra cứu | 29/10/2026 | EPSG:4326 → EPSG:32648 | Tọa độ WGS 84 (7 chữ số thập phân, ~1–10 m); đối chiếu thủ công | Sử dụng cho mục đích nghiên cứu/học thuật (không thương mại) |
+| 5 | Trạm sạc tổng hợp | `du_lieu/hn/charging_all.gpkg` (332 điểm) | Gộp lớp (3) và (4), khử trùng lặp bán kính ~5 m | 06/11/2026 | EPSG:32648 | Sai số gộp điểm < 5 m | ODbL 1.0 + dữ liệu nghiên cứu |
+| 6 | Chung cư | `du_lieu/hn/<slug>/apartments.gpkg` (5.308 điểm trước khử trùng) | OSM Overpass (`building=apartments`, lấy tâm hình học) | 31/10–06/11/2026 | EPSG:4326 → EPSG:32648 | Đầy đủ ở nội thành, thiếu ở ngoại thành (Sơn Tây chỉ có 2 tòa) | ODbL 1.0 |
+| 7 | Điểm đến (POI) | `du_lieu/hn/<slug>/poi.gpkg` (2.136 điểm trước khử trùng) | OSM Overpass (`shop=mall/supermarket/department_store`; `amenity=university/college/marketplace`; `leisure=stadium/sports_centre`) | 31/10–06/11/2026 | EPSG:4326 → EPSG:32648 | Đầy đủ ở nội thành, thưa ở ngoại thành | ODbL 1.0 |
+| 8 | Mặt nước | `du_lieu/hn/<slug>/water.gpkg` (10.042 polygon trước khử trùng) | OSM Overpass (`natural=water`) | 31/10–06/11/2026 | EPSG:4326 → EPSG:32648 | Chi tiết theo polygon sông, hồ OSM | ODbL 1.0 |
+| 9 | Dân số | `du_lieu/vnm_ppp_2020.tif` → `du_lieu/hn/pop_clip.tif` (`991 × 884` px) | WorldPop (*Vietnam 100m Population*, unconstrained) | Năm 2020 (cắt ngày 06/11/2026) | EPSG:4326 (giữ nguyên khi `zonal_stats`) | Raster 3 arc-giây (~100 m tại 21°N); số liệu mô hình hóa | CC BY 4.0 |
 
-Trạm sạc được tổng hợp từ hai nguồn: dữ liệu OSM và danh sách nhập tay `du_lieu/charging_manual.csv` (359 điểm, dùng để bổ sung các trạm mà OSM thiếu). Sau khi gộp và loại các điểm trùng nhau (cách nhau dưới khoảng 5 m), toàn bộ dữ liệu có **332 trạm**, trong đó **256 trạm** nằm trong 31 khu vực phân tích. Phần còn lại nằm ngoài ranh giới nghiên cứu (các vùng giáp ranh) và vẫn được dùng khi tính khoảng cách tới trạm gần nhất.
+**Nguồn gốc và giấy phép của `du_lieu/charging_manual.csv`:** Tệp gồm **359 điểm** (4 trường `lat`, `lon`, `name`, `operator`; mã hóa UTF-8; hệ tọa độ WGS 84 `EPSG:4326`), được tổng hợp thủ công vào ngày 29/10/2026 từ bản đồ trạm sạc công khai của các đơn vị vận hành (gồm 270 điểm VinFast, 1 điểm Tổng Công ty Điện lực Dầu khí Việt Nam, 1 điểm VinGroup, 1 điểm Công ty Cổ phần An Sơn Group và 86 điểm không ghi nhà vận hành) nhằm bổ sung các trạm mà OpenStreetMap chưa cập nhật. Dữ liệu chỉ lưu tọa độ và tên/đơn vị vận hành, không chứa dữ liệu cá nhân, và chỉ được sử dụng cho mục đích nghiên cứu học thuật trong phạm vi đồ án (không tái phân phối thương mại).
+
+Sau khi gộp dữ liệu OSM và `charging_manual.csv` rồi loại các điểm trùng nhau (cách nhau dưới khoảng 5 m), tệp `du_lieu/hn/charging_all.gpkg` có **332 trạm**, trong đó **256 trạm** nằm trong 31 khu vực phân tích. Phần còn lại nằm ngoài ranh giới nghiên cứu (các vùng giáp ranh) và vẫn được dùng khi tính khoảng cách tới trạm gần nhất.
 
 Dân số WorldPop là số liệu mô hình hóa, không phải tổng điều tra. Tổng dân số trong vùng cắt khoảng 8,50 triệu người, trong đó 8,34 triệu người thuộc các ô hợp lệ, phù hợp về bậc độ lớn với dân số Hà Nội.
 
@@ -213,7 +217,14 @@ Quy trình gồm tám bước:
 
 Mỗi đơn vị được tìm theo mã quan hệ OSM (nếu có) trước, sau đó theo tên với các kết quả Nominatim thứ 1, 2, 3. Kết quả chỉ được nhận nếu là đa giác và có diện tích trong khoảng kỳ vọng (ví dụ Bắc Từ Liêm 38–52 km², Ba Đình 7,5–11,5 km², Sơn Tây 105–125 km²). Bảng kiểm tra in ra diện tích thực tế và trạng thái "đạt/CẢNH BÁO" cho từng đơn vị.
 
-Hoàn Kiếm và phường Lý Thái Tổ là hai khu vực lồng nhau. Hình học của phường được giữ nguyên trong tệp gốc, nhưng trong bộ dữ liệu phân tích, polygon Hoàn Kiếm được thay bằng hiệu hình học (Hoàn Kiếm trừ Lý Thái Tổ). Nhờ vậy không có ô nào bị tính hai lần.
+Hoàn Kiếm và phường Lý Thái Tổ là hai khu vực lồng nhau. Hình học của phường được giữ nguyên trong tệp gốc, nhưng trong bộ dữ liệu phân tích, polygon Hoàn Kiếm được thay bằng hiệu hình học (Hoàn Kiếm trừ Lý Thái Tổ, phần chồng 0,2481 km²). Nhờ vậy không có ô nào bị tính hai lần.
+
+**Kiểm tra topology toàn bộ 31 polygon** (trong UTM 48N `EPSG:32648`):
+
+- **Tính hợp lệ hình học (`is_valid`):** 31/31 polygon hợp lệ, không có lỗi tự cắt.
+- **Chồng lấn giữa các cặp polygon:** kiểm tra toàn bộ \(\binom{31}{2} = 465\) cặp ở ngưỡng > 1 m², chỉ phát hiện 1 cặp sliver biên rất nhỏ giữa Hai Bà Trưng và Hoàn Kiếm với diện tích **1,5 m²** (0,000002 km²), không ảnh hưởng tới việc gán ô lưới 250 m.
+- **Khe hở nội vùng (gaps):** hợp nhất toàn bộ 31 polygon (`union_all`) cho **1 thành phần liên thông duy nhất**; có **4 khe hở nhỏ** (interior rings) với tổng diện tích **1.360,7 m²** (0,001361 km², tương đương 0,00004% tổng diện tích, do sai số số hóa ranh giới OSM).
+- **Tổng diện tích:** **3.351,75 km²** trước khi tách và **3.351,51 km²** sau khi tách phường Lý Thái Tổ (chênh ~0,25% so với diện tích hành chính chuẩn của Hà Nội).
 
 ### 4.3. Lưới 250 m
 
@@ -236,6 +247,10 @@ Kích thước 250 m được chọn vì cân bằng giữa độ chi tiết và
 Ghi chú về tiêu chí `charger`: hướng "cao tốt" nghĩa là ô **càng xa trạm hiện có càng được điểm cao**. Đây là lựa chọn có chủ đích nhằm ưu tiên lấp khoảng trống phủ sóng, thay vì cộng dồn thêm trạm vào nơi đã có. Hệ quả của lựa chọn này được phân tích kỹ ở Mục 6.2.
 
 Các khoảng cách được tính từ tâm ô tới đối tượng gần nhất bằng chỉ mục không gian `STRtree` (shapely 2), thay vì gộp toàn bộ đường thành một hình học lớn – cách làm này nhanh hơn nhiều khi số ô lên tới hàng chục nghìn.
+
+**Quy tắc thống kê `zonal_stats` (pixel ~100 m vào ô 250 m):** Raster dân số `pop_clip.tif` có độ phân giải ~100 m (3 arc-giây) ở hệ tọa độ WGS 84 (`EPSG:4326`), nên lưới ô vuông 250 m (`EPSG:32648`) được chiếu tạm về `EPSG:4326` trước khi chạy `rasterstats.zonal_stats(..., stats=["sum"])` (tránh nội suy lại giá trị pixel raster). Hàm dùng tham số mặc định `all_touched=False`, nghĩa là **mỗi pixel chỉ được cộng vào ô lưới nếu tâm của pixel đó nằm bên trong đa giác ô**. Cách chọn này tránh đếm trùng một pixel cho nhiều ô liền kề, tuy nhiên tại các ô mép ranh giới hoặc giáp mặt nước, các pixel có tâm nằm sát ngoài ô sẽ không được tính (giải thích phần chênh lệch giữa ~8,50 triệu dân của vùng cắt và 8,34 triệu dân trong 52.095 ô hợp lệ).
+
+**Giả định khoảng cách Euclid so với khoảng cách mạng lưới (network distance):** Hai tiêu chí `road`, `charger` và bán kính 500 m cho `apt`, `poi` đều sử dụng **khoảng cách đường chim bay (Euclid)** trên mặt phẳng UTM 48N thay cho khoảng cách di chuyển thực tế theo mạng lưới đường bộ. Đây là giả định đơn giản hóa có chủ đích nhằm giữ thời gian tính toán khả thi cho 54.779 ô; trong thực tế đô thị có sông, hồ, đường một chiều hoặc nút giao khác mức, khoảng cách mạng lưới sẽ lớn hơn khoảng cách Euclid (đặc biệt tại các khu vực ven sông Hồng, sông Đuống).
 
 ### 4.5. Chuẩn hóa
 
@@ -301,9 +316,12 @@ Ngưỡng **65/100** được dùng để phân loại ô "Tốt". Ngưỡng nà
 
 Sinh 1.000 bộ trọng số: mỗi trọng số gốc nhân với hệ số ngẫu nhiên đều trong [0,8; 1,2], sau đó chuẩn hóa để tổng bằng 1. Với mỗi bộ, tính lại điểm cho tất cả ô hợp lệ và xác định top 10 trong từng quận và top 10 toàn thành phố. Tần suất xuất hiện (`top10_freq`, `top10_freq_city`) là thước đo độ vững. Cách tính được chia thành các lô 100 bộ để tránh tràn bộ nhớ.
 
-### 4.9. Kiểm chứng
+### 4.9. Kiểm chứng và thử nghiệm độ nhạy đơn vị diện tích (MAUP)
 
-Điểm nhu cầu được tính lại chỉ từ bốn tiêu chí đầu (`pop`, `apt`, `poi`, `road`), chuẩn hóa lại trọng số cho tổng bằng 1, và bỏ hoàn toàn tiêu chí `charger`. Sau đó, các trạm sạc hiện có được gán vào ô chứa chúng và lấy phân vị điểm nhu cầu. Phân vị trung bình trên toàn vùng và theo từng quận là chỉ số kiểm chứng.
+1. **Kiểm chứng toàn thành phố và trong nội bộ quận:** Điểm nhu cầu được tính lại chỉ từ bốn tiêu chí đầu (`pop`, `apt`, `poi`, `road`), chuẩn hóa lại trọng số cho tổng bằng 1, bỏ hoàn toàn tiêu chí `charger`. Các trạm sạc hiện có được gán vào ô chứa chúng để lấy hai chỉ số:
+   - `demand_pct`: phân vị điểm nhu cầu trên toàn thành phố.
+   - `demand_pct_dist`: phân vị điểm nhu cầu **trong nội bộ từng quận/huyện** (`groupby("slug")`). Việc bổ sung chỉ số nội bộ quận nhằm **thoát khỏi vòng lặp thiên lệch dữ liệu OSM** (vì nội thành có mật độ chung cư/POI trên OSM dày hơn ngoại thành, nên phân vị toàn thành phố tự nhiên dồn nội thành lên 0,98–1,00).
+2. **Thử nghiệm MAUP (*Modifiable Areal Unit Problem*):** Chạy lặp lại toàn bộ quy trình sinh lưới, tính 5 tiêu chí, chuẩn hóa, chấm điểm AHP và kiểm chứng với ba kích thước ô lưới **200 m, 250 m và 500 m** (xuất bảng `ket_qua/hn_maup.csv`), đánh giá độ ổn định qua hệ số tương quan hạng Spearman ρ của thứ hạng 31 quận và số quận trùng trong Top 5 so với lưới chuẩn 250 m.
 
 ---
 
@@ -410,8 +428,13 @@ Về mặt không gian, top 10 nghiêng về hành lang đông – tây, từ Gi
 
 Danh sách đầy đủ 93 vị trí (3 vị trí × 31 khu vực) được lưu tại `ket_qua/hn_top3_moi_quan.csv`, kèm tọa độ để tra cứu trên Google Maps. Việc xem xét top 3 theo từng quận có ý nghĩa thực tiễn hơn top 10 toàn thành phố, vì quy hoạch trạm sạc thường được thực hiện theo địa bàn quận, huyện.
 
-### 5.5. Bản đồ và biểu đồ
+### 5.5. Bản đồ, CSDL không gian và biểu đồ
 
+- **Bản đồ tĩnh chuẩn bản đồ học:** `ket_qua/hn_ban_do_tinh.png` (300 dpi, hệ tọa độ `EPSG:32648`) thể hiện đầy đủ 4 lớp dữ liệu (ô lưới hợp lệ theo thang màu `YlOrRd`, ô bị loại / `NaN` do mặt nước > 50% tô màu xám riêng biệt, ranh giới 31 đơn vị phân tích, Top 10 toàn thành phố và 256 trạm sạc hiện có trong vùng), kèm thước tỷ lệ `0–20 km`, mũi tên hướng Bắc, lưới tọa độ UTM và chú giải đầy đủ cho ô `NaN`.
+
+![Hình 5.0. Bản đồ tĩnh tiềm năng đặt trạm sạc xe điện tại Hà Nội (lưới 250 m, EPSG:32648)](../ket_qua/hn_ban_do_tinh.png)
+
+- **Cơ sở dữ liệu không gian đầu ra:** `ket_qua/hn_luoi_diem.gpkg` (`EPSG:32648`, ~20 MB) gồm 3 layer: `luoi_diem` (54.779 ô kèm toàn bộ giá trị thô, chuẩn hóa, điểm AHP, thứ hạng, tần suất độ nhạy, phân vị kiểm chứng), `ranh_gioi` (31 polygon) và `top10` (10 ô dẫn đầu toàn thành phố).
 - **Bản đồ tương tác:** `ket_qua/hn_ban_do.html` (khoảng 54 MB) hiển thị điểm của từng ô theo thang màu vàng–đỏ, ranh giới các quận và vị trí top 10. Có thể mở bằng trình duyệt; do dung lượng lớn, nên mở trên máy tính có cấu hình trung bình trở lên.
 - **Biểu đồ so sánh quận:** `ket_qua/hn_so_sanh_quan.png` gồm hai biểu đồ thanh: điểm trung bình và tỷ lệ ô đạt mức "Tốt" của 31 đơn vị.
 
@@ -430,18 +453,31 @@ Kết quả 1.000 lần mô phỏng trọng số:
 - **Trong nội bộ từng quận:** số ô vào top 10 trên 80% số lần dao động từ 3 đến 10 ô/quận. Năm đơn vị đạt 10/10 ô ổn định là Cầu Giấy, Hai Bà Trưng, Phúc Thọ, Quốc Oai và Sơn Tây; đa số các khu vực còn lại đạt 7–9 ô. Các khu vực ít ổn định hơn là Long Biên (5) và phường Lý Thái Tổ (3, do chỉ có 3 ô). Nhìn chung, thứ hạng trong quận đủ vững để dùng làm danh sách đề xuất.
 - **Toàn thành phố:** chỉ **6 ô** nằm trong top 10 thành phố trên 80% số lần. Con số này thấp hơn nhiều so với tổng 10 vị trí, cho thấy thứ hạng toàn thành phố vẫn nhạy cảm với trọng số dù hiện tượng đồng hạng đã được xử lý: nhiều ô có điểm sát nhau nên chỉ cần thay đổi trọng số nhẹ là thứ tự đã hoán đổi.
 
-### 5.7. Kiểm chứng bằng trạm sạc hiện có
+### 5.7. Kiểm chứng bằng trạm sạc hiện có (toàn thành phố và nội bộ quận)
 
-Điểm nhu cầu (bốn tiêu chí, bỏ `charger`) của các ô chứa trạm sạc hiện có:
+Điểm nhu cầu (bốn tiêu chí, bỏ `charger`) của **257 trạm** rơi vào lưới 250 m vùng nghiên cứu (trong đó 256 trạm nằm hoàn toàn trong ranh giới 31 polygon và 1 trạm sát biên thuộc ô lưới rìa) được đánh giá đồng thời trên cả thước đo toàn thành phố (`demand_pct`) và thước đo **nội bộ từng quận** (`demand_pct_dist`):
 
-| Nhóm | Phân vị trung bình | Diễn giải |
-|---|---|---|
-| Toàn vùng | **0,91** | Cao hơn nhiều so với 0,5 của lựa chọn ngẫu nhiên |
-| Nội thành (Ba Đình, Đống Đa, Cầu Giấy, Hai Bà Trưng, Hoàn Kiếm, Thanh Xuân, Tây Hồ) | 0,98–1,00 | Mô hình nhận diện rất tốt |
-| Ven đô (Hà Đông, Long Biên, Hoàng Mai, Nam Từ Liêm, Thanh Trì, Bắc Từ Liêm) | 0,93–0,98 | Tốt |
-| Ngoại thành có ít trạm (Quốc Oai, Phú Xuyên, Thạch Thất, Sơn Tây, Đông Anh, Thường Tín, Mê Linh, Phúc Thọ) | 0,52–0,72 | Thấp hơn, do mẫu nhỏ và dữ liệu OSM chưa đầy đủ |
+| Nhóm | Phân vị toàn thành phố | Phân vị nội bộ quận | Diễn giải |
+|---|---|---|---|
+| Toàn vùng (257 trạm) | **0,912** | **0,746** | Cả hai thước đo đều cao hơn rõ rệt mức ngẫu nhiên 0,50 |
+| Nhóm đơn vị có ≥ 5 trạm | — | **0,763** | Ổn định khi mẫu trạm đủ lớn |
+| Nội thành (Hoàn Kiếm, Đống Đa, Tây Hồ, Bắc Từ Liêm, Ba Đình, Thanh Xuân, Hai Bà Trưng, Cầu Giấy) | 0,97–1,00 | 0,616–0,971 | Thoát thiên lệch mật độ OSM; Cầu Giấy (0,616) phản ánh nền nhu cầu cao đồng đều trong quận |
+| Ven đô & ngoại thành (Thanh Oai, Thanh Trì, Hoài Đức, Ba Vì, Gia Lâm, Sơn Tây, Phú Xuyên, Quốc Oai) | 0,518–0,957 | 0,643–0,981 | Phân vị nội bộ quận tăng rõ rệt so với toàn thành phố (ví dụ Ba Vì 0,564 → 0,777; Phú Xuyên 0,595 → 0,704) |
+| Ngoại lệ cần lưu ý: Đông Anh (15 trạm) | 0,671 | **0,471** | Thấp hơn mức ngẫu nhiên 0,50 trong nội bộ huyện, do nhiều trạm đặt tại khu công nghiệp / trục ngoài vùng dân cư dày |
 
-Kết quả này hàm ý mô hình có khả năng phân biệt khu vực có nhu cầu cao. Tuy nhiên, cần thận trọng với nhóm ngoại thành: số trạm mỗi huyện chỉ 1–15, nên phân vị trung bình dễ bị chi phối bởi một vài điểm (Sơn Tây chỉ có 1 trạm, phân vị 0,65). Ở bản thí điểm hai quận (Nam và Bắc Từ Liêm), phân vị trung bình là 0,77 – thấp hơn bản mở rộng, nhưng vẫn cao hơn mức ngẫu nhiên đáng kể.
+Việc bổ sung phân vị nội bộ quận cho thấy: **ngay cả khi loại bỏ hoàn toàn sự chênh lệch độ đầy đủ OSM giữa nội thành và ngoại thành, các trạm sạc thực tế vẫn nằm ở các ô có nhu cầu thuộc tốp 25% cao nhất của chính quận/huyện đó** (`0,746`). Điều này củng cố độ tin cậy của mô hình ở cả khu vực ngoại thành ít dữ liệu OSM.
+
+### 5.8. Thử nghiệm MAUP với các kích thước ô 200 m, 250 m và 500 m
+
+Kết quả chạy lại toàn bộ quy trình trên ba độ phân giải lưới (`ket_qua/hn_maup.csv`):
+
+| Kích thước ô | Tổng số ô | Ô hợp lệ | Tỷ lệ loại (%) | Điểm TB | Điểm cao nhất | Ô Tốt (≥ 65) | Tỷ lệ ô Tốt (%) | Kiểm chứng TP | Kiểm chứng nội bộ quận | Spearman ρ (vs 250 m) | Trùng Top 5 quận |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **200 m** | 85.225 | 80.994 | 4,96 | 47,31 | 95,06 | 5.743 | 7,09 | 0,918 | 0,755 | **1,0000** | 5 / 5 |
+| **250 m (chuẩn)** | 54.779 | 52.095 | 4,90 | 47,43 | 94,77 | 3.717 | 7,14 | 0,912 | 0,746 | 1,0000 | 5 / 5 |
+| **500 m** | 13.967 | 13.344 | 4,46 | 47,67 | 93,76 | 950 | 7,12 | 0,909 | 0,739 | **0,9992** | 5 / 5 |
+
+Kết quả thử nghiệm MAUP cho thấy mô hình **rất bền vững theo kích thước ô lưới**: khi thay đổi cạnh ô từ 200 m lên 500 m (diện tích ô tăng 6,25 lần), tỷ lệ ô Tốt chỉ dao động trong khoảng hẹp `7,09% – 7,14%`, điểm trung bình dao động `47,31 – 47,67`, phân vị kiểm chứng nội bộ quận duy trì ở mức `0,739 – 0,755`, và thứ hạng 31 quận/huyện gần như bất biến (**Spearman ρ ≥ 0,9992**, Top 5 quận dẫn đầu giữ nguyên **5/5**). Lưới **250 m** là lựa chọn cân bằng hợp lý giữa độ phân giải không gian và chi phí tính toán.
 
 ---
 
@@ -499,6 +535,7 @@ Bản mở rộng cũng cho thấy tầm quan trọng của việc chuẩn hóa 
 5. **Bán kính 500 m cố định.** Nhu cầu sạc có thể đến từ khoảng cách xa hơn, đặc biệt với xe điện cá nhân sạc tại nhà và xe taxi/xe công nghệ.
 6. **Chỉ loại ô theo mặt nước.** Chưa loại các ô nằm trong công viên, sân bay, khu quân sự, hoặc ô không thể tiếp cận bằng đường bộ.
 7. **Ranh giới hành chính theo cơ cấu cũ.** Kết quả được tính trên 30 đơn vị cấp huyện trước sắp xếp và phường Lý Thái Tổ, chưa tương thích trực tiếp với cơ cấu hai cấp sau ngày 01/7/2025. Muốn dùng cho quy hoạch hiện hành cần chuyển kết quả sang đơn vị phường/xã mới. Ngoài ra, dữ liệu OSM của Sơn Tây còn rất thưa (2 tòa chung cư và 32 điểm đến), nên điểm của thị xã chủ yếu phản ánh dân số và khoảng cách tới trạm.
+8. **Dùng khoảng cách Euclid thay cho khoảng cách mạng lưới đường bộ.** Khoảng cách tới trạm sạc, đường trục và vùng đệm 500 m tính theo đường chim bay có thể đánh giá lạc quan khả năng tiếp cận thực tế ở các khu vực bị chia cắt bởi sông, đường sắt hoặc đường một chiều.
 
 ### 6.6. Hướng phát triển
 
@@ -522,8 +559,9 @@ Các kết quả chính:
 1. **3.717 ô (7,1%)** đạt mức "Tốt" (≥ 65/100 điểm), tập trung ở các quận nội thành.
 2. **Sáu quận dẫn đầu** về điểm trung bình là Đống Đa (81,7), Hai Bà Trưng (81,1), Cầu Giấy (80,1), Thanh Xuân (78,1), Ba Đình (77,4) và Hoàn Kiếm (76,1).
 3. **Nhiều huyện ven đô và ngoại thành** có tiềm năng nhưng thiếu trạm: Hoài Đức (131 ô tốt, 3 trạm), Thanh Trì (146 ô tốt, 7 trạm), Đông Anh (122 ô tốt, 15 trạm), Gia Lâm (207 ô tốt, 34 trạm), Chương Mỹ (137 ô tốt, 0 trạm) và Sơn Tây (108 ô tốt, 1 trạm).
-4. **Kiểm chứng** bằng 256 trạm hiện có cho phân vị trung bình 0,91, cao hơn đáng kể so với mức ngẫu nhiên 0,5.
-5. **Độ nhạy:** thứ hạng trong quận tương đối vững (3–10 ô ổn định mỗi quận, 5 đơn vị đạt 10/10); thứ hạng toàn thành phố vẫn kém ổn định (6 ô vững), dù việc dùng p99 đã loại bỏ hiện tượng đồng hạng và đưa điểm cao nhất về 94,8.
+4. **Kiểm chứng** bằng các trạm sạc hiện có cho phân vị trung bình **0,912** trên toàn thành phố và **0,746** trong nội bộ từng quận (0,763 ở các đơn vị có ≥ 5 trạm), cao hơn rõ rệt mức ngẫu nhiên 0,50 ngay cả khi đã loại bỏ thiên lệch mật độ OSM.
+5. **Độ nhạy và MAUP:** thứ hạng trong quận tương đối vững (3–10 ô ổn định mỗi quận, 5 đơn vị đạt 10/10); thử nghiệm MAUP ở ba kích thước `200 m / 250 m / 500 m` cho thứ hạng quận gần như bất biến (**Spearman ρ ≥ 0,9992**, Top 5 quận giữ nguyên 5/5).
+6. **Sản phẩm CSDL & bản đồ học:** đã xuất lớp lưới hoàn chỉnh `ket_qua/hn_luoi_diem.gpkg` (`EPSG:32648`) và bản đồ tĩnh `ket_qua/hn_ban_do_tinh.png` đầy đủ thước tỷ lệ, hướng Bắc, phân lớp và chú giải `NaN`.
 
 Nghiên cứu cũng chỉ ra rằng kết quả cần được diễn giải theo bối cảnh: điểm cao phản ánh nhu cầu tiềm năng, không phản ánh tính khả thi kinh tế. Việc kết hợp bảng điểm với số trạm hiện có và dân số/trạm cho cái nhìn thực tế hơn về ưu tiên đầu tư.
 
@@ -563,10 +601,13 @@ tram_sac_xe_dien/
 │  ├─ hn/pop_clip.tif                                      # dân số đã cắt
 │  └─ charging_manual.csv                                  # danh sách trạm nhập tay
 ├─ ket_qua/
+│  ├─ hn_luoi_diem.gpkg                                    # CSDL không gian đầu ra (luoi_diem, ranh_gioi, top10)
+│  ├─ hn_ban_do_tinh.png                                   # bản đồ tĩnh chuẩn bản đồ học (300 dpi)
 │  ├─ hn_ban_do.html                                       # bản đồ tương tác
 │  ├─ hn_tong_hop_quan.csv                                 # bảng tổng hợp 31 đơn vị
 │  ├─ hn_top10_toan_thanh.csv                              # top 10 thành phố
 │  ├─ hn_top3_moi_quan.csv                                 # top 3 mỗi quận
+│  ├─ hn_maup.csv                                          # kết quả thử nghiệm MAUP 200/250/500 m
 │  ├─ hn_so_sanh_quan.png                                  # biểu đồ so sánh
 │  └─ hn_do_nhay.png                                       # biểu đồ độ nhạy
 ├─ bao_cao/

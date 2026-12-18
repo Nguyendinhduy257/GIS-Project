@@ -1,0 +1,4 @@
+﻿kich_thuoc_o_m,tong_o,o_hop_le,ty_le_loai_%,diem_tb,diem_cao_nhat,o_tot_tu_65,ty_le_o_tot_%,kiem_chung_tp,kiem_chung_noi_bo_quan,spearman_rho_vs_250m,trung_top5_quan_vs_250m
+200,85225,80994,4.96,47.31,95.06,5743,7.09,0.918,0.755,1.0,5
+250,54779,52095,4.9,47.43,94.77,3717,7.14,0.912,0.746,1.0,5
+500,13967,13344,4.46,47.67,93.76,950,7.12,0.909,0.739,0.9992,5
