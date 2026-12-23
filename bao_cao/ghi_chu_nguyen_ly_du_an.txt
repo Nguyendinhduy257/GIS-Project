@@ -1,0 +1,134 @@
+================================================================================
+GHI CHÚ TÓM TẮT NGUYÊN LÝ HOẠT ĐỘNG & CƠ CHẾ TOÀN BỘ DỰ ÁN
+Đề tài: Chọn vị trí đặt trạm sạc xe điện tại Hà Nội bằng GIS (31 khu vực)
+================================================================================
+
+--------------------------------------------------------------------------------
+PHẦN I. 3 ĐIỂM QUAN TRỌNG NHẤT (CỐT LÕI CỦA DỰ ÁN)
+--------------------------------------------------------------------------------
+
+1. MÔ HÌNH PHÂN TÍCH ĐA TIÊU CHÍ KHÔNG GIAN (GIS + AHP) TRÊN LƯỚI ĐỀU
+   - Bài toán: Rời rạc hóa toàn bộ 31 khu vực hành chính Hà Nội (30 quận/huyện/
+     thị xã cũ + tách riêng phường Lý Thái Tổ; tổng diện tích 3.351,5 km²) thành
+     lưới ô vuông đều trong hệ tọa độ phẳng EPSG:32648 (WGS 84 / UTM zone 48N,
+     đơn vị mét) để tính chính xác diện tích và khoảng cách.
+   - Quy mô lưới chuẩn 250 m: 54.779 ô tổng -> loại 2.684 ô mặt nước > 50% (4,9%)
+     -> còn 52.095 ô hợp lệ (tổng dân số 8.340.509 người).
+   - 5 tiêu chí đầu vào & trọng số AHP (tỷ số nhất quán CR = 0,003 < 0,1):
+       (1) Dân số trong ô (WorldPop 100 m -> zonal_stats)       : 36,89%
+       (2) Mật độ chung cư trong bán kính 500 m (OSM)           : 20,63%
+       (3) Khoảng cách tới trạm sạc gần nhất (OSM + nhập tay)   : 20,63%
+       (4) Mật độ điểm đến POI trong bán kính 500 m (OSM)       : 10,93%
+       (5) Khoảng cách tới đường trục chính gần nhất (OSM)      : 10,93%
+   - Cơ chế chuẩn hóa chống lệch phân phối:
+       * Dân số, chung cư, POI: biến đổi log1p rồi min-max theo phân vị
+         (p5–p95 cho dân số; p5–p99 cho chung cư và POI để tránh bão hòa ở 0).
+       * Đường trục chính: càng gần càng tốt (1 - minmax p5–p95).
+       * Trạm sạc hiện có: càng xa càng tốt, đặt trần 2.000 m (min(d, 2000)/2000)
+         để phản ánh vùng cạnh tranh dịch vụ bán kính 2 km.
+   - Điểm tiềm năng cuối cùng (thang 0–100) = tổng có trọng số 5 tiêu chí;
+     ô bị mặt nước phủ > 50% gán NaN (loại trừ).
+
+2. KIỂM CHỨNG KHOA HỌC & ĐỘ ỔN ĐỊNH MÔ HÌNH (THOÁT VÒNG TRÒN OSM + MAUP)
+   - Kiểm chứng bằng 332 trạm sạc thực tế (tách riêng 4 tiêu chí cầu, bỏ tiêu chí
+     khoảng cách trạm sạc để tránh tự tương quan):
+       * Phân vị trung bình toàn thành phố : 0,912 (> 0,5 vượt xa ngẫu nhiên).
+       * Phân vị trung bình nội bộ từng quận: 0,746 (chứng minh mô hình không
+         chỉ phân biệt nội thành vs ngoại thành mà chọn đúng điểm tốt bên trong
+         từng quận).
+   - Thử nghiệm MAUP (độ nhạy theo kích thước ô lưới 200 m / 250 m / 500 m):
+       * 200 m: 85.225 ô (80.994 hợp lệ) | Kiểm chứng TP: 0,918 | Nội bộ: 0,755
+       * 250 m: 54.779 ô (52.095 hợp lệ) | Kiểm chứng TP: 0,912 | Nội bộ: 0,746
+       * 500 m: 13.967 ô (13.344 hợp lệ) | Kiểm chứng TP: 0,909 | Nội bộ: 0,739
+       * Hệ số tương quan hạng Spearman giữa các kích thước đạt rho >= 0,9992;
+         giữ nguyên 5/5 quận đứng đầu (Đống Đa 81,7 · Hai Bà Trưng 81,1 ·
+         Cầu Giấy 80,1 · Thanh Xuân 78,1 · Ba Đình 77,4).
+   - Kiểm tra topology 31 polygon: 31/31 polygon hợp lệ (is_valid=True), không
+     trùng ô giữa các quận (mỗi ô gán cho quận có diện tích chồng lớn nhất).
+
+3. HỆ THỐNG WEB GIS TƯƠNG TÁC & MÔ PHỎNG CẠNH TRANH 2 KM THỜI GIAN THỰC
+   - Kiến trúc chạy cục bộ/ngoại tuyến (tro_choi_hn/index.html + data/*.js):
+     không cần backend phức tạp, mở trực tiếp bằng file:// hoặc HTTP server.
+   - Chấm điểm AHP động trực tiếp trên trình duyệt (app.js tái lập chính xác
+     công thức log1p + bounds LH + trọng số AHP của notebook Python).
+   - Cơ chế đặt nhiều trạm sạc tạm thời & tính lại vùng ảnh hưởng 2 km:
+       * Khi người dùng chọn ô và bấm "+ Thử đặt trạm", hệ thống đánh dấu ghim
+         tạm thời (T1, T2...) + vòng bán kính 2 km, tự động bật Bản đồ nhiệt và
+         tính lại ngay điểm số của tất cả các ô chịu ảnh hưởng xung quanh.
+       * Hiển thị độ chênh lệch điểm (Delta điểm) ngay trong bảng chi tiết ô và
+         thống kê số ô bị ảnh hưởng trong vùng 2 km.
+       * Hỗ trợ quản lý linh hoạt: click trực tiếp ghim để xóa trạm đó, hoặc mở
+         khay nổi chọn 1 / nhiều / tất cả để xóa; lưu bền vững qua localStorage
+         và giữ xuyên quận, xuyên độ phân giải lưới 200 m / 250 m / 500 m.
+
+--------------------------------------------------------------------------------
+PHẦN II. NGUYÊN LÝ & LUỒNG XỬ LÝ TỔNG THỂ (PIPELINE 4 GIAI ĐOẠN)
+--------------------------------------------------------------------------------
+
+[Giai đoạn 1: Thu thập & Tiền xử lý dữ liệu]
+  - Tải ranh giới 31 khu vực (OSM Nominatim), lớp đường trục, chung cư, POI,
+    mặt nước, trạm sạc (Overpass) và dân số WorldPop 2020 (vnm_ppp_2020.tif).
+  - Gộp trạm sạc OSM + danh sách nhập tay (charging_manual.csv), khử trùng điểm
+    trong bán kính ~5 m -> du_lieu/hn/charging_all.gpkg (332 trạm).
+  - Đưa toàn bộ về EPSG:32648, kiểm tra topology 31 polygon.
+
+[Giai đoạn 2: Rời rạc hóa lưới & Trích xuất đặc trưng không gian]
+  - Tạo lưới chung căn theo bội số kích thước ô (200 / 250 / 500 m).
+  - Dân số: tổng pixel WorldPop 100 m rơi vào ô (zonal_stats / point-in-polygon).
+  - Chung cư & POI: đếm điểm trong vùng đệm bán kính 500 m quanh tâm ô (sjoin).
+  - Khoảng cách đường trục & trạm sạc: chỉ mục không gian STRtree (Euclid, mét).
+  - Mặt nạ loại trừ: giao cắt với lớp mặt nước, loại ô có tỷ lệ nước > 50%.
+
+[Giai đoạn 3: Chuẩn hóa, Chấm điểm AHP & Kiểm định]
+  - Chuẩn hóa 5 tiêu chí về [0, 1], nhân trọng số AHP -> điểm 0–100, xếp hạng
+    toàn thành phố và nội bộ quận.
+  - Chạy phân tích độ nhạy Monte Carlo, kiểm chứng bằng trạm sạc hiện có và
+    kiểm định MAUP (200 / 250 / 500 m).
+
+[Giai đoạn 4: Xuất sản phẩm GIS & Web GIS]
+  - Xuất CSDL không gian ket_qua/hn_luoi_diem.gpkg (mở trực tiếp trong QGIS),
+    bản đồ tĩnh 300 DPI (ket_qua/hn_ban_do_tinh.png), các bảng CSV tổng hợp.
+  - Xuất gói dữ liệu nhẹ cho Web GIS: tro_choi_hn/data/hn.js, hn_scales.js và
+    các file từng quận theo 3 độ phân giải 200 m / 250 m / 500 m.
+
+--------------------------------------------------------------------------------
+PHẦN III. CÁC CHỨC NĂNG BỔ SUNG HỖ TRỢ TRẢI NGHIỆM (WEB GIS)
+--------------------------------------------------------------------------------
+
+1. Chuyển đổi đa độ phân giải (200 m · 250 m · 500 m):
+   - Nút chuyển ngay trên thanh định vị trên-trái; tự cập nhật thống kê 31 quận,
+     Top 10 thành phố và nạp lại lưới tại chỗ mà không giật camera.
+
+2. Chế độ "Thử thách 3 trạm" (so tài với Máy):
+   - Người dùng tự chọn 3 vị trí tối ưu trong 1 quận; sau lượt 3, Máy chạy thuật
+     toán tham lam tuần tự (có tính suy giảm cạnh tranh 2 km sau mỗi trạm) để
+     so sánh % điểm đạt được, thả 3 ghim đối chiếu kèm đường nối khoảng cách.
+
+3. La bàn vô-lăng 3 trạng thái & Xoay bản đồ 360°:
+   - Mini Compass Indicator (giữ nguyên tư thế góc xoay khi thu gọn, bấm chữ N
+     để về hướng Bắc 0°) -> Phóng to góc trên-phải -> Xoay mượt như vô-lăng.
+   - Smart Magnetic Detents: tự do từng 1°, dừng nhẹ 15°, hút rõ 45°, khóa 90°,
+     tự bắt hướng Bắc 0°.
+   - 4 cách điều khiển: kéo xoay tròn, lăn chuột 1°, Shift+lăn 10°, nhấn đúp về 0°.
+   - Patch tọa độ chuột/kéo và tooltip để click chọn ô chính xác ở mọi góc xoay.
+
+4. Bố cục giao diện Spatial Minimalism & Tùy biến:
+   - Soft Glassmorphism (kính mờ), 2 chế độ Sáng / Đêm, bảng màu 6 mức thân thiện
+     người mù màu, lọc ô trực tiếp bằng cách bấm vào từng mức ở chú giải.
+   - Snap Layouts (3 bố cục: Phải–Trái, Trái–Phải, Gọn Đáy) + nhấn giữ kéo thả
+     tự do bảng chi tiết và thanh chú thích (tự lưu vị trí vào localStorage).
+   - Phản hồi đa giác quan: tổng hợp âm thanh bằng Web Audio API (không cần MP3),
+     rung nhẹ trên mobile, phím tắt Esc (đóng/quay lại) và Space (bản đồ nhiệt).
+   - Top 10 toàn Hà Nội, Top 10 từng quận, Bảng xếp hạng 31 khu vực và bản đồ
+     nhiệt toàn thành phố.
+
+================================================================================
+GIẢ ĐỊNH & HẠN CHẾ CHÍNH CẦN LƯU Ý KHI TRÌNH BÀY
+================================================================================
+- Khoảng cách tới đường trục và trạm sạc dùng khoảng cách Euclid (đường chim bay)
+  thay vì khoảng cách mạng lưới giao thông thực tế (network distance).
+- Dân số nội suy từ raster WorldPop 100 m vào ô 200/250/500 m; dữ liệu POI và
+  chung cư phụ thuộc mức độ phủ của OpenStreetMap.
+- Chưa tích hợp lớp phụ tải lưới điện trung/hạ áp, giá thuê đất và lưu lượng
+  giao thông theo giờ thực tế (là hướng mở rộng tiếp theo của hệ thống).
+================================================================================

@@ -52,7 +52,39 @@ function parts(c, placedList) {
   });
 }
 
-const score = (c, placedList) => c.x ? null : parts(c, placedList).reduce((s, p) => s + p.pt, 0);
+const W_POP = 100 * W.pop;
+const W_APT = 100 * W.apt;
+const W_POI = 100 * W.poi;
+const W_ROAD = 100 * W.road;
+const W_CHG = 100 * W.charger;
+
+function scoreFast(c, placedList) {
+  if (c.x) return null;
+  const v = c.v;
+  const log = H.log;
+  const lh0 = LH[0], lh1 = LH[1], lh2 = LH[2], lh3 = LH[3];
+  const v0 = log ? Math.log1p(v[0]) : v[0];
+  const v1 = log ? Math.log1p(v[1]) : v[1];
+  const v2 = log ? Math.log1p(v[2]) : v[2];
+  const n0 = lh0[1] === lh0[0] ? 0 : clamp((v0 - lh0[0]) / (lh0[1] - lh0[0]));
+  const n1 = lh1[1] === lh1[0] ? 0 : clamp((v1 - lh1[0]) / (lh1[1] - lh1[0]));
+  const n2 = lh2[1] === lh2[0] ? 0 : clamp((v2 - lh2[0]) / (lh2[1] - lh2[0]));
+  const n3 = lh3[1] === lh3[0] ? 1 : 1 - clamp((v[3] - lh3[0]) / (lh3[1] - lh3[0]));
+  let d = v[4];
+  if (placedList && placedList.length) {
+    const lat = c.c[0], lon = c.c[1];
+    const cosLat = Math.cos(lat * Math.PI / 180) * 111320;
+    for (let i = 0; i < placedList.length; i++) {
+      const p = placedList[i];
+      const dd = Math.hypot((lon - p[1]) * cosLat, (lat - p[0]) * 110540);
+      if (dd < d) d = dd;
+    }
+  }
+  const n4 = d >= 2000 ? 1 : d / 2000;
+  return W_POP * n0 + W_APT * n1 + W_POI * n2 + W_ROAD * n3 + W_CHG * n4;
+}
+
+const score = (c, placedList) => scoreFast(c, placedList);
 const level = s => { let i = 0; while (i < 5 && s >= CUT[i]) i++; return i; };
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmtInt = n => Math.round(n).toLocaleString('vi-VN');
@@ -221,6 +253,18 @@ const Sound = (() => {
     },
     dragDrop() {
       sweep(185, 78, 0.08, 'sine', 0.075);
+    },
+    compassDetent(kind) {
+      if (kind === 0) {
+        tone(880, 0.06, 'sine', 0.045);
+        tone(1318.5, 0.08, 'sine', 0.035, 0.035);
+      } else if (kind === 90) {
+        tone(523.25, 0.055, 'triangle', 0.05);
+      } else if (kind === 45) {
+        tone(659.25, 0.04, 'sine', 0.035);
+      } else if (kind === 15) {
+        tone(783.99, 0.025, 'sine', 0.02);
+      }
     }
   };
 })();
@@ -229,10 +273,102 @@ function vibrate(pattern) {
   if (navigator.vibrate) navigator.vibrate(pattern);
 }
 
-/* ===== Khởi tạo bản đồ ===== */
+/* ===== Khởi tạo bản đồ & Hỗ trợ xoay hướng nhìn 360° ===== */
+let mapHeading = 0;       // Góc hướng nhìn (0° = Bắc, 90° = Đông, 180° = Nam, 270° = Tây)
+let rawHeading = 0;       // Góc liên tục khi kéo vô-lăng trước khi hút từ tính
+let mapOverscanActive = false;
+
 const map = L.map('map', { zoomControl: false }).setView([21.0, 105.8], 11);
 L.control.zoom({ position: 'topright' }).addTo(map);
 L.control.scale({ metric: true, imperial: false, position: 'bottomleft' }).addTo(map);
+
+// Đưa nút Zoom / Thước tỷ lệ / Attribution ra khỏi #map đang xoay để luôn cố định đẹp ở góc màn hình
+const mapStageEl = $('mapStage');
+if (mapStageEl && map._controlContainer) {
+  mapStageEl.appendChild(map._controlContainer);
+}
+
+// Patch tọa độ chuột và kéo bản đồ trực tiếp trên L.Map.prototype / L.Draggable.prototype
+// (Leaflet 1.9.4 bundle nội bộ hàm getMousePosition nên phải patch mouseEventToContainerPoint)
+const _origMouseEventToContainerPoint = L.Map.prototype.mouseEventToContainerPoint;
+L.Map.prototype.mouseEventToContainerPoint = function (e) {
+  if (this !== map || mapHeading === 0) {
+    return _origMouseEventToContainerPoint.call(this, e);
+  }
+  const rad = mapHeading * Math.PI / 180;
+  const vx = e.clientX - window.innerWidth / 2;
+  const vy = e.clientY - window.innerHeight / 2;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return new L.Point(
+    this._container.clientWidth / 2 + vx * cos - vy * sin,
+    this._container.clientHeight / 2 + vx * sin + vy * cos
+  );
+};
+
+const _origDragOnMove = L.Draggable.prototype._onMove;
+L.Draggable.prototype._onMove = function (e) {
+  if (this._element !== map._mapPane || mapHeading === 0 || (e.touches && e.touches.length > 1)) {
+    return _origDragOnMove.call(this, e);
+  }
+  const first = (e.touches && e.touches.length === 1) ? e.touches[0] : e;
+  let offset = new L.Point(first.clientX, first.clientY)._subtract(this._startPoint);
+  if (!offset.x && !offset.y) return;
+  if (Math.abs(offset.x) + Math.abs(offset.y) < this.options.clickTolerance) return;
+  const rad = mapHeading * Math.PI / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  offset = new L.Point(offset.x * cos - offset.y * sin, offset.x * sin + offset.y * cos);
+  L.DomEvent.preventDefault(e);
+  if (!this._moved) {
+    this.fire('dragstart');
+    this._moved = true;
+    this._startPos = L.DomUtil.getPosition(this._element).subtract(offset);
+    L.DomUtil.addClass(document.body, 'leaflet-dragging');
+    this._lastTarget = e.target || e.srcElement;
+    if (window.SVGElementInstance && (this._lastTarget instanceof window.SVGElementInstance)) {
+      this._lastTarget = this._lastTarget.correspondingUseElement;
+    }
+    L.DomUtil.addClass(this._lastTarget, 'leaflet-drag-target');
+  }
+  this._newPos = this._startPos.add(offset);
+  this._moving = true;
+  L.Util.cancelAnimFrame(this._animRequest);
+  this._lastEvent = e;
+  this._animRequest = L.Util.requestAnimFrame(this._updatePosition, this, true);
+};
+
+const _origTooltipSetPos = L.Tooltip.prototype._setPosition;
+L.Tooltip.prototype._setPosition = function (pos) {
+  _origTooltipSetPos.call(this, pos);
+  if (mapHeading !== 0 && this._container && this._container.style.transform) {
+    this._container.style.transform += ` rotate(${mapHeading}deg)`;
+  }
+};
+
+function syncMapOverscan(forceOverscan) {
+  const mapEl = $('map');
+  if (!mapEl) return;
+  const needOverscan = forceOverscan || mapHeading !== 0 || compassExpanded;
+  if (needOverscan) {
+    mapOverscanActive = true;
+    const sz = Math.ceil(Math.hypot(window.innerWidth, window.innerHeight)) + 48;
+    if (mapEl.style.width !== `${sz}px` || mapEl.style.height !== `${sz}px`) {
+      const center = map.getCenter();
+      mapEl.style.width = `${sz}px`;
+      mapEl.style.height = `${sz}px`;
+      map.invalidateSize({ animate: false });
+      map.setView(center, map.getZoom(), { animate: false });
+    }
+  } else if (mapOverscanActive) {
+    mapOverscanActive = false;
+    const center = map.getCenter();
+    mapEl.style.width = '100%';
+    mapEl.style.height = '100%';
+    map.invalidateSize({ animate: false });
+    map.setView(center, map.getZoom(), { animate: false });
+  }
+}
 
 const TILE_SOURCES = {
   primary: 'https://{s}.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
@@ -259,13 +395,19 @@ baseLayer.on('tileerror', () => {
   }
 });
 
+map.createPane('cityHeatPane');
+const cityHeatPaneEl = map.getPane('cityHeatPane');
+cityHeatPaneEl.style.zIndex = 392;
+cityHeatPaneEl.style.pointerEvents = 'none';
+cityHeatPaneEl.classList.add('leaflet-cell-pane');
+
 map.createPane('cellPane');
 const cellPaneEl = map.getPane('cellPane');
 cellPaneEl.style.zIndex = 395;
 cellPaneEl.style.opacity = '0';
 cellPaneEl.style.pointerEvents = 'none';
 cellPaneEl.classList.add('leaflet-cell-pane');
-const cellRenderer = L.canvas({ pane: 'cellPane', padding: 0.5 }).addTo(map);
+const cellRenderer = L.canvas({ pane: 'cellPane', padding: 0.15 }).addTo(map);
 
 map.createPane('borderPane');
 map.getPane('borderPane').style.zIndex = 450;
@@ -274,6 +416,11 @@ map.getPane('borderPane').style.pointerEvents = 'none';
 map.createPane('effectPane');
 map.getPane('effectPane').style.zIndex = 460;
 map.getPane('effectPane').style.pointerEvents = 'none';
+
+map.createPane('stationPane');
+map.getPane('stationPane').style.zIndex = 470;
+map.getPane('stationPane').style.pointerEvents = 'none';
+const stationRenderer = L.canvas({ pane: 'stationPane', padding: 0.1 }).addTo(map);
 
 const VALID_SIZES = [200, 250, 500];
 const SIZE_KEY = 'evgis_grid_size';
@@ -298,13 +445,65 @@ let focus = null;
 let cur = null;
 let token = 0;
 let cityOn = false;
+let cityHeatOn = false;
+let cityHeatToken = 0;
+let cityHeatDataSize = null;
+let cityHeatDistricts = null;
+let cityHeatCounts = null;
 let rankOn = false;
 let lastCounts = null;
+
+const TEMP_KEY = 'evgis_temp_stations';
+let tempStations = [];
+const selectedTempIds = new Set();
+let tempPopOpen = false;
+let focusedTempId = null;
+let tempSeq = 1;
+
+function loadTempStations() {
+  try {
+    const raw = localStorage.getItem(TEMP_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return [];
+    return arr.filter(t => t && Array.isArray(t.latlng) && t.latlng.length === 2 &&
+      Number.isFinite(t.latlng[0]) && Number.isFinite(t.latlng[1])).map(t => ({
+      id: String(t.id || `ts_${tempSeq++}`),
+      latlng: [Number(t.latlng[0]), Number(t.latlng[1])],
+      slug: String(t.slug || ''),
+      districtName: String(t.districtName || 'Hà Nội'),
+      cellIdx: Number.isInteger(t.cellIdx) ? t.cellIdx : -1,
+      size: VALID_SIZES.includes(+t.size) ? +t.size : 250,
+      score: Number.isFinite(+t.score) ? +t.score : null
+    }));
+  } catch {
+    localStorage.removeItem(TEMP_KEY);
+    return [];
+  }
+}
+
+function saveTempStations() {
+  try {
+    localStorage.setItem(TEMP_KEY, JSON.stringify(tempStations));
+  } catch {
+    // Bỏ qua nếu trình duyệt chặn storage
+  }
+}
+
+tempStations = loadTempStations();
+if (tempStations.length) tempSeq = tempStations.length + 1;
+
+function activePlaced() {
+  if (game && !game.done) return placed;
+  return tempStations.map(t => t.latlng);
+}
 
 const polys = [];
 const cellsL = L.layerGroup().addTo(map);
 const pins = L.layerGroup().addTo(map);
 const effectsL = L.layerGroup().addTo(map);
+const tempPinsL = L.layerGroup().addTo(map);
+const tempEffectsL = L.layerGroup().addTo(map);
 const topL = L.layerGroup().addTo(map);
 const cityL = L.layerGroup().addTo(map);
 const borderL = L.layerGroup().addTo(map);
@@ -312,6 +511,14 @@ const borderL = L.layerGroup().addTo(map);
 const distL = {};
 function ovStyle(d) {
   if (cur === null) {
+    if (cityHeatOn) {
+      return {
+        color: '#0a7d5a',
+        weight: 1.5,
+        dashArray: null,
+        fillOpacity: 0
+      };
+    }
     return {
       color: '#0a7d5a',
       weight: 2,
@@ -337,10 +544,15 @@ H.districts.forEach(d => {
 const allBounds = () => L.featureGroup(Object.values(distL)).getBounds();
 
 function smoothBounds(bounds, opts = {}) {
+  const mapEl = $('map');
+  const ox = mapEl ? Math.max(0, Math.round((mapEl.clientWidth - window.innerWidth) / 2)) : 0;
+  const oy = mapEl ? Math.max(0, Math.round((mapEl.clientHeight - window.innerHeight) / 2)) : 0;
+  const lp = opts.leftPad || [28, 70];
+  const rp = opts.rightPad || [28, 92];
   const padOpts = {
-    paddingTopLeft: opts.leftPad || [28, 70],
-    paddingBottomRight: opts.rightPad || [28, 92],
-    ...opts
+    ...opts,
+    paddingTopLeft: [lp[0] + ox, lp[1] + oy],
+    paddingBottomRight: [rp[0] + ox, rp[1] + oy]
   };
   if (prefersReducedMotion()) map.fitBounds(bounds, padOpts);
   else map.flyToBounds(bounds, { duration: 0.56, easeLinearity: 0.25, ...padOpts });
@@ -370,8 +582,16 @@ function restyle() {
 }
 
 (H.stations || []).forEach(s =>
-  L.marker(s, { icon: L.divIcon({ className: 'st', iconSize: [9, 9] }), interactive: false, keyboard: false })
-    .bindTooltip('Trạm sạc hiện có').addTo(map)
+  L.circleMarker(s, {
+    renderer: stationRenderer,
+    pane: 'stationPane',
+    radius: 4.2,
+    color: '#ffffff',
+    weight: 1.4,
+    fillColor: '#0284c7',
+    fillOpacity: 1,
+    interactive: false
+  }).addTo(map)
 );
 
 /* ===== Bộ chọn quận trên Breadcrumb Pill ===== */
@@ -417,6 +637,7 @@ $('bSound').onclick = () => { Sound.toggle(); syncSoundUi(); };
 /* ===== Trạng thái & Drawer ===== */
 function setStatus(msg) {
   $('statusTip').textContent = msg || '';
+  requestAnimationFrame(syncTempAnchorPosition);
 }
 
 function openDrawer(title, sub, html) {
@@ -426,6 +647,8 @@ function openDrawer(title, sub, html) {
   $('drawer').classList.add('open');
   $('drawer').setAttribute('aria-hidden', 'false');
   document.body.classList.add('drawer-open');
+  requestAnimationFrame(syncTempAnchorPosition);
+  setTimeout(syncTempAnchorPosition, 240);
 }
 
 function closeDrawer() {
@@ -437,6 +660,8 @@ function closeDrawer() {
     if (cityOn) { cityOn = false; cityL.clearLayers(); }
     renderDock();
   }
+  requestAnimationFrame(syncTempAnchorPosition);
+  setTimeout(syncTempAnchorPosition, 240);
 }
 
 $('bCloseDrawer').onclick = () => {
@@ -458,32 +683,46 @@ $('bToggleLegend').onclick = () => {
   Sound.legendCollapse(collapsed);
 };
 
+function isHeatmapInteractive() {
+  return stage === 2 || (cur === null && cityHeatOn && Boolean(cityHeatDistricts));
+}
+
 function renderLegend(cnt) {
   lastCounts = cnt || null;
+  const interactive = isHeatmapInteractive();
   const items = LV.map((l, i) => {
     const active = focus === i ? 'active' : '';
-    const staticCls = stage === 2 ? '' : 'static';
+    const staticCls = interactive ? '' : 'static';
     const num = cnt ? `<span class="lg-cnt tnum">${fmtInt(cnt[i])}</span>` : '';
-    return `<button type="button" class="lg-item ${active} ${staticCls}" data-l="${i}" ${stage === 2 ? '' : 'tabindex="-1"'}>
+    return `<button type="button" class="lg-item ${active} ${staticCls}" data-l="${i}" ${interactive ? '' : 'tabindex="-1"'}>
       <span class="lg-swatch" style="background:${l[1]}"></span>
       <span>${l[0]}</span>${num}
     </button>`;
   }).join('');
 
+  const tempLegend = (tempStations.length && !(game && !game.done))
+    ? `<span class="legend-foot-item"><span class="dot-temp"></span>Trạm tạm (${tempStations.length})</span>`
+    : '';
   $('legendBody').innerHTML = `<div class="legend-grid">${items}</div>
     <div class="legend-foot">
       <span class="legend-foot-item"><span class="lg-swatch" style="background:#64748b"></span>Ô NaN (mặt nước)</span>
-      <span class="legend-foot-item"><span class="dot-stn"></span>Trạm hiện có</span>
+      <span class="legend-foot-item"><span class="dot-stn"></span>Trạm hiện có</span>${tempLegend}
     </div>`;
 }
 
 $('legendBody').onclick = e => {
   const btn = e.target.closest('[data-l]');
-  if (!btn || stage !== 2) return;
+  if (!btn || !isHeatmapInteractive()) return;
   const l = +btn.dataset.l;
   focus = focus === l ? null : l;
   Sound.filterLevel(focus !== null);
-  paint(placed);
+  if (cur === null && cityHeatOn) {
+    rebuildCityHeatBitmap();
+    cityHeatLayer.redraw();
+    renderLegend(cityHeatCounts);
+  } else {
+    paint(activePlaced());
+  }
 };
 
 renderLegend();
@@ -509,9 +748,11 @@ function renderDock() {
 
   if (cur === null) {
     dock.innerHTML = `
+      <button id="bCityHeat" type="button" class="dock-btn" aria-pressed="${cityHeatOn}" title="Phím tắt: Space">Bản đồ nhiệt</button>
       <button id="bCity" type="button" class="dock-btn ${cityOn ? '' : 'primary'}" aria-pressed="${cityOn}">Đề xuất Top 10</button>
       <button id="bRank" type="button" class="dock-btn ghost" aria-pressed="${rankOn}">Xếp hạng Quận</button>
     `;
+    $('bCityHeat').onclick = toggleCityHeatmap;
     $('bCity').onclick = toggleCityTop;
     $('bRank').onclick = toggleDistrictRanking;
     return;
@@ -583,22 +824,314 @@ function resetCells() {
   stage = 0;
   cityOn = false;
   rankOn = false;
+  renderTempUi();
+}
+
+/* ===== Bản đồ nhiệt toàn thành phố (Web Mercator TypedArray + Offscreen Bitmap Cache -> 60 FPS cho 85.000+ ô) ===== */
+let cityHeatFlat = null;        // { n, mx: Float64Array, my: Float64Array, lv: Uint8Array, minMx, maxMx, minMy, maxMy, cellMerc }
+let cityHeatBitmap = null;      // Offscreen <canvas> dựng 1 lần cho toàn Hà Nội
+
+function lonToMx(lon) {
+  return (lon + 180) / 360;
+}
+
+function latToMy(lat) {
+  const s = Math.sin(lat * Math.PI / 180);
+  return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
+}
+
+function rebuildCityHeatBitmap() {
+  if (!cityHeatFlat || !cityHeatFlat.n) {
+    cityHeatBitmap = null;
+    return;
+  }
+  const f = cityHeatFlat;
+  const spanX = Math.max(1e-7, f.maxMx - f.minMx);
+  const spanY = Math.max(1e-7, f.maxMy - f.minMy);
+  const maxDim = 1536;
+  const scale = maxDim / Math.max(spanX, spanY);
+  const bw = Math.max(64, Math.ceil(spanX * scale));
+  const bh = Math.max(64, Math.ceil(spanY * scale));
+
+  if (!cityHeatBitmap) cityHeatBitmap = document.createElement('canvas');
+  if (cityHeatBitmap.width !== bw || cityHeatBitmap.height !== bh) {
+    cityHeatBitmap.width = bw;
+    cityHeatBitmap.height = bh;
+  }
+  const bctx = cityHeatBitmap.getContext('2d');
+  bctx.clearRect(0, 0, bw, bh);
+
+  const cellPx = Math.max(1.2, f.cellMerc * scale + 0.35);
+  const half = cellPx * 0.5;
+  const { n, mx, my, lv, minMx, minMy } = f;
+
+  for (let levelIdx = 0; levelIdx <= 6; levelIdx++) {
+    bctx.fillStyle = levelIdx === 6 ? '#64748b' : LV[levelIdx][1];
+    bctx.globalAlpha = levelIdx === 6
+      ? (focus === null ? 0.34 : 0.08)
+      : ((focus === null || focus === levelIdx) ? 0.68 : 0.08);
+    bctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (lv[i] !== levelIdx) continue;
+      const x = (mx[i] - minMx) * scale - half;
+      const y = (my[i] - minMy) * scale - half;
+      bctx.rect(x, y, cellPx, cellPx);
+    }
+    bctx.fill();
+  }
+  bctx.globalAlpha = 1;
+}
+
+const CityHeatLayer = L.Layer.extend({
+  onAdd(m) {
+    this._map = m;
+    this._canvas = document.createElement('canvas');
+    this._canvas.className = 'leaflet-zoom-animated';
+    this._canvas.style.pointerEvents = 'none';
+    m.getPane('cityHeatPane').appendChild(this._canvas);
+    m.on('moveend zoomend viewreset resize', this.redraw, this);
+    m.on('zoomanim', this._onZoomAnim, this);
+    this.redraw();
+  },
+  onRemove(m) {
+    m.off('moveend zoomend viewreset resize', this.redraw, this);
+    m.off('zoomanim', this._onZoomAnim, this);
+    if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+    this._canvas = null;
+    this._map = null;
+  },
+  _onZoomAnim(e) {
+    if (!this._canvas || !this._map) return;
+    const scale = this._map.getZoomScale(e.zoom);
+    const offset = this._map._latLngBoundsToNewLayerBounds(this._map.getBounds(), e.zoom, e.center).min;
+    L.DomUtil.setTransform(this._canvas, offset, scale);
+  },
+  redraw() {
+    if (!this._canvas || !this._map) return;
+    const size = this._map.getSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+    L.DomUtil.setPosition(this._canvas, topLeft);
+    this._canvas.style.width = `${size.x}px`;
+    this._canvas.style.height = `${size.y}px`;
+    const pw = Math.round(size.x * dpr);
+    const ph = Math.round(size.y * dpr);
+    if (this._canvas.width !== pw || this._canvas.height !== ph) {
+      this._canvas.width = pw;
+      this._canvas.height = ph;
+    }
+    const ctx = this._canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size.x, size.y);
+
+    if (!cityHeatOn || cur !== null || !cityHeatFlat || !cityHeatFlat.n) return;
+
+    const zoom = this._map.getZoom();
+    const worldPx = 256 * Math.pow(2, zoom);
+    const origin = this._map.getPixelOrigin();
+    const panePos = this._map._getMapPanePos();
+    const ox = origin.x - panePos.x;
+    const oy = origin.y - panePos.y;
+    const f = cityHeatFlat;
+
+    // Zoom toàn cảnh (< 13): 1 lệnh drawImage duy nhất từ Offscreen Bitmap -> < 0.5 ms (60 FPS)
+    if (zoom < 13 && cityHeatBitmap) {
+      const dx = f.minMx * worldPx - ox;
+      const dy = f.minMy * worldPx - oy;
+      const dw = (f.maxMx - f.minMx) * worldPx;
+      const dh = (f.maxMy - f.minMy) * worldPx;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(cityHeatBitmap, dx, dy, dw, dh);
+      return;
+    }
+
+    // Zoom cận cảnh (>= 13): chỉ vẽ các ô trong viewport trực tiếp từ Float64Array -> sắc nét từng pixel
+    const cellPx = f.cellMerc * worldPx + 0.4;
+    const half = cellPx * 0.5;
+    const padMerc = (cellPx + 24) / worldPx;
+    const minMxV = ox / worldPx - padMerc;
+    const maxMxV = (ox + size.x) / worldPx + padMerc;
+    const minMyV = oy / worldPx - padMerc;
+    const maxMyV = (oy + size.y) / worldPx + padMerc;
+    const { n, mx, my, lv } = f;
+
+    for (let levelIdx = 0; levelIdx <= 6; levelIdx++) {
+      ctx.fillStyle = levelIdx === 6 ? '#64748b' : LV[levelIdx][1];
+      ctx.globalAlpha = levelIdx === 6
+        ? (focus === null ? 0.34 : 0.08)
+        : ((focus === null || focus === levelIdx) ? 0.68 : 0.08);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (lv[i] !== levelIdx) continue;
+        const x = mx[i];
+        const y = my[i];
+        if (x < minMxV || x > maxMxV || y < minMyV || y > maxMyV) continue;
+        ctx.rect(x * worldPx - ox - half, y * worldPx - oy - half, cellPx, cellPx);
+      }
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+});
+
+const cityHeatLayer = new CityHeatLayer().addTo(map);
+
+function computeCityHeatBuckets(rawList) {
+  const placedNow = activePlaced();
+  const cnt = [0, 0, 0, 0, 0, 0];
+  let total = 0;
+  for (const entry of rawList) total += entry.data.cells.length;
+
+  const mx = new Float64Array(total);
+  const my = new Float64Array(total);
+  const lv = new Uint8Array(total);
+  let minMx = Infinity, maxMx = -Infinity, minMy = Infinity, maxMy = -Infinity;
+  let cellMerc = 0;
+
+  const prevLH = LH;
+  let idx = 0;
+  for (const entry of rawList) {
+    LH = entry.data.lh;
+    const cells = entry.data.cells;
+    for (let i = 0; i < cells.length; i++) {
+      const c = cells[i];
+      const x = lonToMx(c.c[1]);
+      const y = latToMy(c.c[0]);
+      mx[idx] = x;
+      my[idx] = y;
+      if (x < minMx) minMx = x;
+      if (x > maxMx) maxMx = x;
+      if (y < minMy) minMy = y;
+      if (y > maxMy) maxMy = y;
+      if (!cellMerc && c.p && c.p.length >= 8) {
+        const dx = Math.abs(lonToMx(c.p[1]) - lonToMx(c.p[5]));
+        const dy = Math.abs(latToMy(c.p[0]) - latToMy(c.p[2]));
+        cellMerc = Math.max(dx, dy);
+      }
+      if (c.x) {
+        lv[idx] = 6;
+      } else {
+        const l = level(scoreFast(c, placedNow));
+        lv[idx] = l;
+        cnt[l]++;
+      }
+      idx++;
+    }
+  }
+  LH = prevLH;
+
+  if (!cellMerc) cellMerc = (curSize / 40075016.686) / Math.cos(21 * Math.PI / 180);
+  const pad = cellMerc * 0.6;
+  cityHeatDistricts = rawList.map(entry => ({ slug: entry.slug, data: entry.data }));
+  cityHeatFlat = {
+    n: total,
+    mx,
+    my,
+    lv,
+    minMx: minMx - pad,
+    maxMx: maxMx + pad,
+    minMy: minMy - pad,
+    maxMy: maxMy + pad,
+    cellMerc
+  };
+  cityHeatCounts = cnt;
+  rebuildCityHeatBitmap();
+}
+
+function rebuildCityHeatFromCache() {
+  if (!cityHeatDistricts || cityHeatDataSize !== curSize) return;
+  computeCityHeatBuckets(cityHeatDistricts);
+  cityHeatLayer.redraw();
+  renderLegend(cityHeatCounts);
+}
+
+async function loadAndRenderCityHeatmap(silentSound) {
+  const myHeat = ++cityHeatToken;
+  const reqSize = curSize;
+  const slugs = H.districts.map(d => d.slug);
+
+  if (cityHeatDistricts && cityHeatDataSize === reqSize) {
+    rebuildCityHeatFromCache();
+    restyle();
+    renderDock();
+    setStatus(`Đang hiện bản đồ nhiệt toàn Hà Nội (lưới ${reqSize} m · 31 khu vực). Bấm mức ở chú giải để lọc.`);
+    return;
+  }
+
+  restyle();
+  renderDock();
+  let loaded = 0;
+  const results = [];
+  const batchSize = 6;
+  setStatus(`Đang tải bản đồ nhiệt toàn Hà Nội (lưới ${reqSize} m: 0/${slugs.length})...`);
+
+  try {
+    for (let i = 0; i < slugs.length; i += batchSize) {
+      if (myHeat !== cityHeatToken || !cityHeatOn || cur !== null) return;
+      const chunk = slugs.slice(i, i + batchSize);
+      const batchRes = await Promise.all(chunk.map(async slug => {
+        const data = await loadCells(slug, reqSize);
+        loaded++;
+        if (myHeat === cityHeatToken && cityHeatOn && cur === null) {
+          setStatus(`Đang tải bản đồ nhiệt toàn Hà Nội (lưới ${reqSize} m: ${loaded}/${slugs.length})...`);
+        }
+        return { slug, data };
+      }));
+      results.push(...batchRes);
+    }
+    if (myHeat !== cityHeatToken || !cityHeatOn || cur !== null) return;
+    cityHeatDataSize = reqSize;
+    computeCityHeatBuckets(results);
+    cityHeatLayer.redraw();
+    renderLegend(cityHeatCounts);
+    renderDock();
+    if (!silentSound) Sound.heatmapToggle(true);
+    setStatus(`Đang hiện bản đồ nhiệt toàn Hà Nội (lưới ${reqSize} m · 31 khu vực). Bấm mức ở chú giải để lọc.`);
+  } catch {
+    if (myHeat !== cityHeatToken) return;
+    cityHeatOn = false;
+    restyle();
+    renderLegend();
+    renderDock();
+    setStatus(`Không tải đủ dữ liệu bản đồ nhiệt toàn Hà Nội cho lưới ${reqSize} m.`);
+  }
+}
+
+function toggleCityHeatmap() {
+  if (cur !== null) return toggleHeatmap();
+  cityHeatOn = !cityHeatOn;
+  if (!cityHeatOn) {
+    cityHeatToken++;
+    focus = null;
+    cityHeatLayer.redraw();
+    restyle();
+    renderLegend();
+    renderDock();
+    Sound.heatmapToggle(false);
+    setStatus(`Đã tắt bản đồ nhiệt toàn Hà Nội. Chọn một quận để xem lưới ${curSize} m.`);
+    return;
+  }
+  loadAndRenderCityHeatmap(false);
 }
 
 function openDistrict(slug, cellIdx, opts = {}) {
   const my = ++token;
   const d = DB[slug];
   const reqSize = curSize;
+  const inheritCityHeat = cur === null && cityHeatOn && opts.keepHeatmap === undefined;
+  const effectiveOpts = inheritCityHeat ? { ...opts, keepHeatmap: true } : opts;
+  cityHeatToken++;
   resetCells();
   cur = slug;
+  cityHeatLayer.redraw();
   selEl.value = slug;
   closeDrawer();
   restyle();
   renderLegend();
   renderDock();
-  if (!opts.keepView) Sound.openDistrict();
+  if (!effectiveOpts.keepView) Sound.openDistrict();
 
-  let flightDone = Boolean(opts.keepView);
+  let flightDone = Boolean(effectiveOpts.keepView);
   let flightTimer = null;
   const markFlightDone = () => {
     if (flightDone) return;
@@ -606,7 +1139,7 @@ function openDistrict(slug, cellIdx, opts = {}) {
     if (flightTimer) { clearTimeout(flightTimer); flightTimer = null; }
   };
 
-  if (cellIdx == null && !opts.keepView) {
+  if (cellIdx == null && !effectiveOpts.keepView) {
     const isLeftSnap = isDesktopLayout() && document.body.dataset.snap === 'left';
     const leftPad = isLeftSnap ? [390, 72] : [24, 68];
     const rightPad = (!isLeftSnap && window.innerWidth > 960) ? [390, 88] : [24, 88];
@@ -626,7 +1159,7 @@ function openDistrict(slug, cellIdx, opts = {}) {
       if (prefersReducedMotion()) map.setView(C[cellIdx].c, 15);
       else map.flyTo(C[cellIdx].c, 15, { duration: 0.52 });
     }
-    buildGrid(my, cellIdx, () => flightDone, opts);
+    buildGrid(my, cellIdx, () => flightDone, effectiveOpts);
   }).catch(() => {
     if (my !== token) return;
     markFlightDone();
@@ -642,11 +1175,16 @@ function goOverview(opts) {
   selEl.value = '';
   closeDrawer();
   restyle();
-  renderLegend();
   renderDock();
   if (!opts || !opts.silent) Sound.goOverview();
   smoothBounds(allBounds(), { leftPad: [24, 68], rightPad: [24, 88] });
-  setStatus(`Chọn một quận trên bản đồ hoặc từ thanh trên để xem lưới ${curSize} m.`);
+  if (cityHeatOn) {
+    loadAndRenderCityHeatmap(true);
+  } else {
+    cityHeatLayer.redraw();
+    renderLegend();
+    setStatus(`Chọn một quận trên bản đồ hoặc từ thanh trên để xem lưới ${curSize} m.`);
+  }
 }
 
 $('bHome').onclick = () => {
@@ -657,15 +1195,278 @@ $('bHome').onclick = () => {
   }
 };
 
-$('compass').onclick = () => {
-  Sound.compassRecenter();
-  if (cur !== null) {
-    const rightPad = window.innerWidth > 960 ? 390 : 24;
-    smoothBounds(distL[cur].getBounds(), { leftPad: [24, 68], rightPad: [rightPad, 88] });
-  } else {
-    smoothBounds(allBounds(), { leftPad: [24, 68], rightPad: [24, 88] });
+/* ===== La bàn 3 trạng thái: Mini Indicator -> Vô lăng phóng to -> Xoay có Smart Magnetic Detents ===== */
+const DIR_LABELS = [
+  ['Bắc', 'N'], ['Đông Bắc', 'NE'], ['Đông', 'E'], ['Đông Nam', 'SE'],
+  ['Nam', 'S'], ['Tây Nam', 'SW'], ['Tây', 'W'], ['Tây Bắc', 'NW']
+];
+const STEER_GAIN = 0.65;
+let compassExpanded = false;
+let lastDetentKey = '0';
+
+function normDeg(deg) {
+  return ((deg % 360) + 360) % 360;
+}
+
+function shortestDiff(a, b) {
+  return ((a - b + 540) % 360) - 180;
+}
+
+function applyMagneticDetents(raw) {
+  const n = normDeg(raw);
+  if (Math.abs(shortestDiff(n, 0)) <= 3.5) return { deg: 0, detent: 0, label: 'Bắt hướng Bắc (0°)' };
+  for (const m of [90, 180, 270]) {
+    if (Math.abs(shortestDiff(n, m)) <= 2.6) return { deg: m, detent: 90, label: `Khóa góc ${m}°` };
   }
-};
+  for (const m of [45, 135, 225, 315]) {
+    if (Math.abs(shortestDiff(n, m)) <= 1.7) return { deg: m, detent: 45, label: `Hút mốc ${m}°` };
+  }
+  const near15 = (Math.round(n / 15) * 15) % 360;
+  if (near15 % 45 !== 0 && Math.abs(shortestDiff(n, near15)) <= 0.85) {
+    return { deg: near15, detent: 15, label: `Điểm dừng ${near15}°` };
+  }
+  return { deg: Math.round(n) % 360, detent: null, label: '' };
+}
+
+function headingDirectionText(deg) {
+  const idx = Math.round(normDeg(deg) / 45) % 8;
+  return `${DIR_LABELS[idx][0]} · ${DIR_LABELS[idx][1]}`;
+}
+
+function applyMapHeading(deg, opts = {}) {
+  const clean = normDeg(Math.round(deg));
+  if (clean !== 0) syncMapOverscan(true);
+  mapHeading = clean;
+
+  const animate = Boolean(opts.animate) && !prefersReducedMotion();
+  if (animate && mapStageEl) {
+    mapStageEl.classList.add('is-animating-bearing');
+    $('compassWrap').classList.add('is-animating');
+    clearTimeout(applyMapHeading._t);
+    applyMapHeading._t = setTimeout(() => {
+      mapStageEl.classList.remove('is-animating-bearing');
+      $('compassWrap').classList.remove('is-animating');
+    }, 340);
+  }
+
+  // Để hướng nhìn `mapHeading` lên đỉnh màn hình, bản đồ xoay ngược -mapHeading
+  document.documentElement.style.setProperty('--map-bearing', `${-mapHeading}deg`);
+
+  // Đồng bộ La bàn mini (giữ nguyên tư thế góc xoay khi thu nhỏ)
+  const miniNeedle = $('compassMiniNeedle');
+  if (miniNeedle) miniNeedle.style.transform = `rotate(${mapHeading}deg)`;
+  const miniDeg = $('compassMiniDeg');
+  if (miniDeg) {
+    miniDeg.textContent = `${mapHeading}°`;
+    miniDeg.hidden = mapHeading === 0;
+  }
+
+  // Đồng bộ Vô lăng phóng to
+  const rotor = $('cwRotor');
+  if (rotor) rotor.style.transform = `rotate(${mapHeading}deg)`;
+  const degEl = $('cwDeg');
+  if (degEl) degEl.textContent = `${mapHeading}°`;
+  const dirEl = $('cwDir');
+  if (dirEl) dirEl.textContent = headingDirectionText(mapHeading);
+
+  const dial = $('cwDial');
+  if (dial) {
+    dial.setAttribute('aria-valuenow', String(mapHeading));
+    if (opts.detent != null) dial.dataset.detent = String(opts.detent);
+    else delete dial.dataset.detent;
+  }
+
+  const detEl = $('cwDetent');
+  if (detEl) {
+    const label = opts.detentLabel || (mapHeading === 0 ? 'Hướng Bắc chuẩn' : 'Xoay tự do');
+    detEl.textContent = label;
+    detEl.classList.toggle('is-locked', opts.detent === 0 || opts.detent === 90 || opts.detent === 45 || mapHeading === 0);
+  }
+}
+
+function resetNorth(opts = {}) {
+  rawHeading = 0;
+  lastDetentKey = '0';
+  applyMapHeading(0, { animate: true, detent: 0, detentLabel: 'Bắt hướng Bắc (0°)' });
+  setTimeout(() => {
+    if (mapHeading === 0 && !compassExpanded) syncMapOverscan(false);
+  }, 360);
+  if (!opts.silent) {
+    Sound.compassDetent(0);
+    vibrate(10);
+  }
+}
+
+function setCompassExpanded(open) {
+  compassExpanded = Boolean(open);
+  const wheel = $('compassWheel');
+  const mini = $('compass');
+  if (!wheel || !mini) return;
+  wheel.hidden = !compassExpanded;
+  mini.setAttribute('aria-expanded', String(compassExpanded));
+  if (compassExpanded) {
+    syncMapOverscan(true);
+    Sound.snapMenuOpen(true);
+  } else {
+    if (mapHeading === 0) syncMapOverscan(false);
+    Sound.snapMenuOpen(false);
+  }
+}
+
+function buildCompassTicks() {
+  const g = $('cwTicks');
+  if (!g) return;
+  const ns = 'http://www.w3.org/2000/svg';
+  const cx = 110;
+  const cy = 110;
+  for (let deg = 0; deg < 360; deg += 15) {
+    const rad = (deg - 90) * Math.PI / 180;
+    const isMajor = deg % 30 === 0;
+    const r1 = isMajor ? 73 : 75;
+    const r2 = 81;
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', (cx + r1 * Math.cos(rad)).toFixed(1));
+    line.setAttribute('y1', (cy + r1 * Math.sin(rad)).toFixed(1));
+    line.setAttribute('x2', (cx + r2 * Math.cos(rad)).toFixed(1));
+    line.setAttribute('y2', (cy + r2 * Math.sin(rad)).toFixed(1));
+    line.setAttribute('class', isMajor ? 'cw-tick major' : 'cw-tick');
+    g.appendChild(line);
+
+    if (isMajor) {
+      const rl = 95;
+      const txt = document.createElementNS(ns, 'text');
+      txt.setAttribute('x', (cx + rl * Math.cos(rad)).toFixed(1));
+      txt.setAttribute('y', (cy + rl * Math.sin(rad) + 3.5).toFixed(1));
+      txt.setAttribute('text-anchor', 'middle');
+      txt.setAttribute('class', 'cw-deg-lbl');
+      txt.textContent = String(deg);
+      g.appendChild(txt);
+    }
+  }
+}
+
+function initCompassWheel() {
+  buildCompassTicks();
+  applyMapHeading(0);
+
+  const mini = $('compass');
+  const northMini = $('bCompassNorth');
+  const northWheel = $('cwNorthBtn');
+  const closeBtn = $('bCloseCompass');
+  const dial = $('cwDial');
+
+  // Click chữ N trên la bàn mini hoặc vô lăng -> reset ngay về hướng Bắc 0°
+  northMini.addEventListener('click', e => {
+    e.stopPropagation();
+    resetNorth();
+  });
+  northWheel.addEventListener('click', e => {
+    e.stopPropagation();
+    resetNorth();
+  });
+
+  // Click la bàn mini -> mở vô lăng; Nhấn đúp -> về Bắc 0°
+  let miniClickTimer = null;
+  mini.addEventListener('click', () => {
+    clearTimeout(miniClickTimer);
+    miniClickTimer = setTimeout(() => {
+      setCompassExpanded(!compassExpanded);
+    }, 180);
+  });
+  mini.addEventListener('dblclick', e => {
+    e.preventDefault();
+    clearTimeout(miniClickTimer);
+    resetNorth();
+  });
+  mini.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setCompassExpanded(!compassExpanded);
+    }
+  });
+
+  closeBtn.addEventListener('click', () => setCompassExpanded(false));
+
+  // Click ra ngoài để thu gọn vô lăng mà vẫn giữ tư thế góc xoay trên la bàn mini
+  document.addEventListener('pointerdown', e => {
+    if (!compassExpanded) return;
+    if (e.target.closest('#compassWrap')) return;
+    setCompassExpanded(false);
+  });
+
+  // 1) Nhấn đúp trên vô lăng -> về hướng Bắc 0°
+  dial.addEventListener('dblclick', e => {
+    e.preventDefault();
+    resetNorth();
+  });
+
+  // 2) Lăn chuột trên vòng tròn: 1° (giữ Shift: 10°)
+  dial.addEventListener('wheel', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.shiftKey ? 10 : 1;
+    const dir = e.deltaY > 0 ? 1 : -1;
+    rawHeading = normDeg(mapHeading + dir * step);
+    const det = (rawHeading === 0) ? 0 : (rawHeading % 90 === 0 ? 90 : (rawHeading % 45 === 0 ? 45 : null));
+    applyMapHeading(rawHeading, {
+      detent: det,
+      detentLabel: det === 0 ? 'Bắt hướng Bắc (0°)' : (det ? `Mốc ${rawHeading}°` : `Tinh chỉnh ${step}°`)
+    });
+    if (det !== null) Sound.compassDetent(det);
+  }, { passive: false });
+
+  // 3) Giữ chuột / cảm ứng & kéo theo quỹ đạo tròn như vô lăng (có độ đầm + Smart Magnetic Detents)
+  let steering = false;
+  let steerPid = null;
+  let prevAngle = 0;
+
+  function ptrAngle(e) {
+    const r = dial.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    return Math.atan2(e.clientY - cy, e.clientX - cx) * 180 / Math.PI;
+  }
+
+  dial.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('#cwNorthBtn')) return;
+    e.preventDefault();
+    steering = true;
+    steerPid = e.pointerId;
+    rawHeading = mapHeading;
+    prevAngle = ptrAngle(e);
+    dial.classList.add('is-rotating');
+    if (dial.setPointerCapture) dial.setPointerCapture(e.pointerId);
+  });
+
+  dial.addEventListener('pointermove', e => {
+    if (!steering || e.pointerId !== steerPid) return;
+    const curAngle = ptrAngle(e);
+    const delta = shortestDiff(curAngle, prevAngle);
+    prevAngle = curAngle;
+    if (Math.abs(delta) < 0.05) return;
+
+    rawHeading = normDeg(rawHeading + delta * STEER_GAIN);
+    const snapped = applyMagneticDetents(rawHeading);
+    const detKey = snapped.detent !== null ? `${snapped.detent}:${snapped.deg}` : '';
+    if (detKey && detKey !== lastDetentKey) {
+      Sound.compassDetent(snapped.detent);
+      if (snapped.detent === 0 || snapped.detent === 90) vibrate(8);
+    }
+    lastDetentKey = detKey;
+    applyMapHeading(snapped.deg, { detent: snapped.detent, detentLabel: snapped.label });
+  });
+
+  function stopSteer(e) {
+    if (!steering || (e.pointerId != null && e.pointerId !== steerPid)) return;
+    steering = false;
+    steerPid = null;
+    dial.classList.remove('is-rotating');
+    rawHeading = mapHeading;
+  }
+
+  dial.addEventListener('pointerup', stopSteer);
+  dial.addEventListener('pointercancel', stopSteer);
+}
 
 function buildGrid(my, cellIdx, isFlightDone, opts = {}) {
   stage = 1;
@@ -680,13 +1481,14 @@ function buildGrid(my, cellIdx, isFlightDone, opts = {}) {
     gridReady = true;
     if (opts.keepHeatmap) {
       stage = 2;
-      paint(placed);
+      paint(activePlaced());
     } else {
       renderLegend();
     }
     cellPaneEl.style.pointerEvents = 'auto';
     cellPaneEl.style.opacity = '1';
     renderDock();
+    renderTempUi();
     setStatus(stage === 2
       ? `Đang hiện bản đồ nhiệt lưới ${curSize} m. Bấm mức ở chú giải để lọc.`
       : 'Bấm một ô để xem điểm, hoặc chọn "Bản đồ nhiệt" / "Thử thách 3 trạm".');
@@ -702,7 +1504,7 @@ const tip = c => c.x
     ? 'Bấm để đặt trạm tại ô này'
     : stage < 2
       ? 'Bấm để xem phân rã 5 tiêu chí'
-      : (s => `${s.toFixed(1)} điểm · ${LV[level(s)][0]}`)(score(c, placed));
+      : (s => `${s.toFixed(1)} điểm · ${LV[level(s)][0]}`)(score(c, activePlaced()));
 
 function mkCell(i) {
   const c = C[i];
@@ -779,7 +1581,7 @@ function animateNumber(el, target) {
   })(start);
 }
 
-function selectCell(c, i) {
+function selectCell(c, i, opts = {}) {
   if (sel !== null && polys[sel]) {
     const prev = C[sel];
     polys[sel].setStyle(stage === 2 && !prev.x
@@ -790,7 +1592,9 @@ function selectCell(c, i) {
   polys[i].setStyle({ weight: 2.5, color: '#0f172a', opacity: 1 }).bringToFront();
 
   if (c.x) {
-    Sound.cellTick(0, true);
+    focusedTempId = null;
+    if (!opts.silent) Sound.cellTick(0, true);
+    renderTempUi();
     openDrawer(
       'Ô loại trừ (NaN)',
       `${DB[cur].ten} · Ô #${i + 1}`,
@@ -799,17 +1603,23 @@ function selectCell(c, i) {
     return;
   }
 
-  const ps = parts(c, placed);
+  const curPlaced = activePlaced();
+  const ps = parts(c, curPlaced);
   const s = ps.reduce((a, p) => a + p.pt, 0);
+  const baseScore = score(c, []);
+  const delta = (!(game && !game.done) && tempStations.length) ? (s - baseScore) : 0;
+  const deltaHtml = Math.abs(delta) >= 0.05
+    ? `<span class="delta-chip tnum" title="Thay đổi điểm do trạm sạc tạm thời trong bán kính 2 km">${delta > 0 ? '+' : ''}${delta.toFixed(1)} đ</span>`
+    : '';
   const l = level(s);
-  const all = C.filter(k => !k.x).map(k => score(k, placed));
+  const all = C.filter(k => !k.x).map(k => score(k, curPlaced));
   const r = 1 + all.filter(v => v > s).length;
-  Sound.cellTick(s, false);
+  if (!opts.silent) Sound.cellTick(s, false);
 
   const html = `
     <div class="score-hero">
       <div class="score-big tnum"><span id="animScore">0.0</span><span class="score-denom">/ 100</span></div>
-      <span class="level-chip" style="background:${LV[l][1]};color:${LV[l][2]}">${LV[l][0]}</span>
+      <span class="level-chip" style="background:${LV[l][1]};color:${LV[l][2]}">${LV[l][0]}</span>${deltaHtml}
     </div>
     <p class="rank-meta tnum">Hạng <strong>${fmtInt(r)}</strong> / ${fmtInt(all.length)} ô hợp lệ · Top ${Math.max(1, Math.round(100 * r / all.length))}%</p>
     ${ps.map((p, j) => `
@@ -822,11 +1632,20 @@ function selectCell(c, i) {
       </div>
     `).join('')}
   `;
+  const matchedTemp = findTempAtCoord(c.c);
+  focusedTempId = matchedTemp ? matchedTemp.id : null;
+  renderTempLayers();
+  renderTempUi();
   openDrawer(`Ô lưới ${curSize} m #${i + 1}`, `${DB[cur].ten} · ${c.c[0].toFixed(4)}, ${c.c[1].toFixed(4)}`, html);
-  animateNumber($('animScore'), s);
-  requestAnimationFrame(() => {
+  if (opts.silent) {
+    $('animScore').textContent = s.toFixed(1);
     document.querySelectorAll('#drawerBody .bar i').forEach(el => { el.style.width = el.dataset.w; });
-  });
+  } else {
+    animateNumber($('animScore'), s);
+    requestAnimationFrame(() => {
+      document.querySelectorAll('#drawerBody .bar i').forEach(el => { el.style.width = el.dataset.w; });
+    });
+  }
 }
 
 /* ===== Các chế độ trong quận ===== */
@@ -834,7 +1653,7 @@ function toggleHeatmap() {
   if (!gridReady || (game && !game.done)) return;
   stage = stage === 2 ? 1 : 2;
   Sound.heatmapToggle(stage === 2);
-  paint(placed);
+  paint(activePlaced());
   renderDock();
   setStatus(stage === 2
     ? 'Đang hiện bản đồ nhiệt 6 mức tiềm năng. Bấm mức ở chú giải để lọc.'
@@ -850,7 +1669,8 @@ function toggleDistrictTop() {
     setStatus('Đã ẩn Top 10 quận.');
     return;
   }
-  const top10 = C.map((c, i) => ({ c, i, s: score(c, placed) }))
+  const curPlaced = activePlaced();
+  const top10 = C.map((c, i) => ({ c, i, s: score(c, curPlaced) }))
     .filter(o => o.s !== null)
     .sort((a, b) => b.s - a.s)
     .slice(0, 10);
@@ -890,12 +1710,16 @@ function startChallenge() {
   placed = [];
   pins.clearLayers();
   effectsL.clearLayers();
+  tempPinsL.clearLayers();
+  tempEffectsL.clearLayers();
+  tempPopOpen = false;
   topL.clearLayers();
   paint([]);
   closeDrawer();
   game = { picks: [], done: false };
   Sound.challengeStart();
   renderDock();
+  renderTempUi();
   setStatus('Lượt 1/3: bấm một ô hợp lệ trên bản đồ để đặt trạm sạc đầu tiên.');
 }
 
@@ -905,9 +1729,11 @@ function exitChallenge() {
   pins.clearLayers();
   effectsL.clearLayers();
   closeDrawer();
-  paint([]);
+  renderTempLayers();
+  paint(activePlaced());
   Sound.challengeExit();
   renderDock();
+  renderTempUi();
   setStatus('Đã thoát chế độ thử thách.');
 }
 
@@ -1000,8 +1826,10 @@ function finishChallenge() {
 
   placed = [];
   stage = 2;
-  paint([]);
+  renderTempLayers();
+  paint(activePlaced());
   renderDock();
+  renderTempUi();
   Sound.challengeDone(ratio);
   vibrate([14, 40, 20]);
 
@@ -1291,6 +2119,8 @@ function initSnapAndDrag() {
       applySavedPos($('drawer'), POS_KEYS.drawer, true);
       applySavedPos($('legendStrip'), POS_KEYS.legend, false);
     }
+    syncMapOverscan(false);
+    syncTempAnchorPosition();
   });
 }
 
@@ -1299,13 +2129,18 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const snapMenu = $('snapMenu');
     if (snapMenu && snapMenu.matches(':popover-open')) return;
+    if (compassExpanded) { setCompassExpanded(false); return; }
+    if (tempPopOpen) { tempPopOpen = false; renderTempUi(); return; }
     if ($('drawer').classList.contains('open')) { Sound.drawerClose(); closeDrawer(); return; }
     if (game && !game.done) { exitChallenge(); return; }
     if (cur !== null) { goOverview(); }
   } else if (e.code === 'Space') {
     const tag = (document.activeElement && document.activeElement.tagName) || '';
     if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag)) return;
-    if (cur !== null && (!game || game.done)) {
+    if (cur === null) {
+      e.preventDefault();
+      toggleCityHeatmap();
+    } else if (!game || game.done) {
       e.preventDefault();
       toggleHeatmap();
     }
@@ -1332,13 +2167,17 @@ function setGridSize(nextSize) {
 
   if (cur === null) {
     restyle();
+    if (cityHeatOn) {
+      focus = null;
+      loadAndRenderCityHeatmap(true);
+    }
     if (cityOn) {
       cityOn = false;
       toggleCityTop();
     } else if (rankOn) {
       rankOn = false;
       toggleDistrictRanking();
-    } else {
+    } else if (!cityHeatOn) {
       setStatus(`Đã chuyển sang lưới ${curSize} m. Chọn một quận để xem chi tiết.`);
     }
     return;
@@ -1363,8 +2202,359 @@ function initSizeSwitcher() {
   }
 }
 
+/* ===== Trạm sạc tạm thời (nhiều ô + tính lại vùng ảnh hưởng 2 km + xóa 1/nhiều/tất cả) ===== */
+function findTempAtCoord(latlng) {
+  return tempStations.find(t => dist(t.latlng, latlng) < 25) || null;
+}
+
+function syncTempAnchorPosition() {
+  const dockAnchor = document.querySelector('.dock-anchor');
+  if (!dockAnchor) return;
+  // Trên Desktop: #tempAnchor nằm chung cột flex bên trong .dock-anchor -> không bao giờ lọt đè ở mọi mức zoom
+  if (isDesktopLayout()) {
+    dockAnchor.style.bottom = '';
+    return;
+  }
+  // Trên Mobile: khi Bottom Sheet #drawer đang mở, đẩy .dock-anchor lên đúng 10px trên đỉnh #drawer
+  const drawer = $('drawer');
+  if (drawer && drawer.classList.contains('open')) {
+    const r = drawer.getBoundingClientRect();
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (r.height > 0) {
+      const needed = Math.round(vh - r.top + 10);
+      dockAnchor.style.bottom = `${Math.min(Math.max(18, needed), Math.max(18, vh - 80))}px`;
+      return;
+    }
+  }
+  dockAnchor.style.bottom = '';
+}
+
+function renderTempLayers(rippleLatLng) {
+  tempPinsL.clearLayers();
+  tempEffectsL.clearLayers();
+  if (game && !game.done) return;
+
+  tempStations.forEach((t, idx) => {
+    L.circle(t.latlng, {
+      pane: 'effectPane',
+      radius: 2000,
+      color: '#db2777',
+      weight: 1.25,
+      dashArray: '4 4',
+      fillColor: '#db2777',
+      fillOpacity: 0.055,
+      interactive: false
+    }).addTo(tempEffectsL);
+
+    L.marker(t.latlng, {
+      icon: L.divIcon({
+        className: '',
+        html: `<div class="pin temp${focusedTempId === t.id ? ' focused' : ''}">T${idx + 1}</div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      })
+    }).bindTooltip(
+      `<b>Trạm tạm T${idx + 1}</b><br>${t.districtName}${t.cellIdx >= 0 ? ` · Ô #${t.cellIdx + 1}` : ''}<br>Bấm để xóa trạm này`
+    ).on('click', e => {
+      L.DomEvent.stopPropagation(e);
+      focusedTempId = t.id;
+      tempPopOpen = false;
+      Sound.filterLevel(true);
+      if (gridReady && C.length) {
+        const matchIdx = C.findIndex(c => !c.x && dist(c.c, t.latlng) < 25);
+        if (matchIdx >= 0) {
+          selectCell(C[matchIdx], matchIdx, { silent: true });
+        } else {
+          renderTempLayers();
+          renderTempUi();
+        }
+      } else {
+        renderTempLayers();
+        renderTempUi();
+      }
+      setStatus(`Đang chọn trạm tạm T${idx + 1} (${t.districtName}). Bấm "Xóa trạm này" ở dưới để gỡ.`);
+    }).addTo(tempPinsL);
+  });
+
+  if (rippleLatLng && !prefersReducedMotion()) {
+    const rip = L.marker(rippleLatLng, {
+      pane: 'effectPane',
+      interactive: false,
+      icon: L.divIcon({
+        className: '',
+        html: '<div class="ripple-wrap"><div class="ripple-ring" style="border-color:var(--pin-temp)"></div></div>',
+        iconSize: [56, 56],
+        iconAnchor: [28, 28]
+      })
+    }).addTo(tempEffectsL);
+    setTimeout(() => tempEffectsL.removeLayer(rip), 950);
+  }
+}
+
+function measureImpact(prevList, nextList) {
+  if (!gridReady || !C.length) return { affected: 0, avgDelta: 0 };
+  let affected = 0;
+  let sumDelta = 0;
+  for (const c of C) {
+    if (c.x) continue;
+    const d = score(c, nextList) - score(c, prevList);
+    if (Math.abs(d) >= 0.05) {
+      affected++;
+      sumDelta += d;
+    }
+  }
+  return { affected, avgDelta: affected ? sumDelta / affected : 0 };
+}
+
+function refreshAfterTempChange(actionLabel, prevList, rippleLatLng, autoHeatmap) {
+  saveTempStations();
+  renderTempLayers(rippleLatLng);
+  const nextList = activePlaced();
+  const impact = measureImpact(prevList, nextList);
+
+  if (gridReady && C.length) {
+    if (autoHeatmap && stage < 2) stage = 2;
+    paint(nextList);
+    renderDock();
+    if (topL.getLayers().length) {
+      topL.clearLayers();
+      toggleDistrictTop();
+    }
+    if (sel !== null && C[sel] && $('drawer').classList.contains('open')) {
+      selectCell(C[sel], sel, { silent: true });
+    }
+  } else if (cityHeatOn) {
+    rebuildCityHeatFromCache();
+  } else {
+    renderLegend(lastCounts);
+  }
+
+  renderTempUi();
+  if (impact.affected > 0) {
+    const sign = impact.avgDelta > 0 ? '+' : '';
+    setStatus(`${actionLabel} · Tính lại ${fmtInt(impact.affected)} ô vùng 2 km (TB ${sign}${impact.avgDelta.toFixed(1)} đ).`);
+  } else {
+    setStatus(actionLabel);
+  }
+}
+
+function toggleTempAtSelectedCell() {
+  if (game && !game.done) return;
+  if (focusedTempId) {
+    const target = tempStations.find(t => t.id === focusedTempId);
+    if (target) {
+      removeTempByIds([target.id]);
+      return;
+    }
+    focusedTempId = null;
+  }
+  if (!gridReady || sel === null || !C[sel] || C[sel].x) return;
+  const c = C[sel];
+  const existing = findTempAtCoord(c.c);
+  const prevList = activePlaced();
+
+  if (existing) {
+    removeTempByIds([existing.id]);
+    return;
+  }
+
+  const sNow = score(c, prevList);
+  const id = `ts_${Date.now()}_${tempSeq++}`;
+  tempStations.push({
+    id,
+    latlng: [c.c[0], c.c[1]],
+    slug: cur,
+    districtName: DB[cur].ten,
+    cellIdx: sel,
+    size: curSize,
+    score: sNow !== null ? +sNow.toFixed(1) : null
+  });
+  focusedTempId = id;
+  Sound.placePin(Math.min(tempStations.length - 1, 2));
+  vibrate(12);
+  refreshAfterTempChange(`Đã đặt trạm tạm T${tempStations.length} (${DB[cur].ten} · Ô #${sel + 1})`, prevList, c.c, true);
+}
+
+function removeTempByIds(ids) {
+  if (!ids.length) return;
+  const idSet = new Set(ids);
+  const prevList = activePlaced();
+  const removedCount = tempStations.filter(t => idSet.has(t.id)).length;
+  if (!removedCount) return;
+  tempStations = tempStations.filter(t => !idSet.has(t.id));
+  ids.forEach(id => selectedTempIds.delete(id));
+  if (focusedTempId && idSet.has(focusedTempId)) focusedTempId = null;
+  if (!tempStations.length) tempPopOpen = false;
+  Sound.challengeExit();
+  refreshAfterTempChange(
+    removedCount === 1 ? 'Đã xóa 1 trạm tạm thời' : `Đã xóa ${removedCount} trạm tạm thời`,
+    prevList,
+    null,
+    false
+  );
+}
+
+function clearAllTempStations() {
+  if (!tempStations.length) return;
+  const count = tempStations.length;
+  const prevList = activePlaced();
+  tempStations = [];
+  selectedTempIds.clear();
+  focusedTempId = null;
+  tempPopOpen = false;
+  Sound.challengeExit();
+  refreshAfterTempChange(`Đã xóa toàn bộ ${count} trạm tạm thời`, prevList, null, false);
+}
+
+function renderTempPopover() {
+  const pop = $('tempPopover');
+  if (!pop) return;
+  const showPop = tempPopOpen && tempStations.length > 0 && !(game && !game.done);
+  pop.hidden = !showPop;
+  if (!showPop) return;
+
+  // Dọn các id đã không còn tồn tại
+  const validIds = new Set(tempStations.map(t => t.id));
+  for (const id of [...selectedTempIds]) {
+    if (!validIds.has(id)) selectedTempIds.delete(id);
+  }
+
+  $('tempTotalCount').textContent = String(tempStations.length);
+  const chkAll = $('tempCheckAll');
+  chkAll.checked = selectedTempIds.size === tempStations.length && tempStations.length > 0;
+  chkAll.indeterminate = selectedTempIds.size > 0 && selectedTempIds.size < tempStations.length;
+
+  const delSelBtn = $('bTempDelSel');
+  delSelBtn.textContent = `Xóa đã chọn (${selectedTempIds.size})`;
+  delSelBtn.disabled = selectedTempIds.size === 0;
+
+  $('tempList').innerHTML = tempStations.map((t, idx) => `
+    <div class="temp-row">
+      <input type="checkbox" class="temp-check" data-temp-check="${t.id}" ${selectedTempIds.has(t.id) ? 'checked' : ''} aria-label="Chọn trạm tạm T${idx + 1}">
+      <span class="temp-badge tnum">T${idx + 1}</span>
+      <button type="button" class="temp-info-btn" data-temp-focus="${t.id}" title="Bay tới trạm T${idx + 1}">
+        <span class="temp-info-title">${t.districtName}${t.cellIdx >= 0 ? ` · Ô #${t.cellIdx + 1}` : ''}</span>
+        <span class="temp-info-meta tnum">Lưới ${t.size} m${t.score !== null ? ` · ${t.score.toFixed(1)} đ` : ''}</span>
+      </button>
+      <button type="button" class="temp-del-one" data-temp-del="${t.id}" aria-label="Xóa trạm T${idx + 1}" title="Xóa trạm này">&times;</button>
+    </div>
+  `).join('');
+}
+
+function renderTempUi() {
+  const anchor = $('tempAnchor');
+  const bar = $('tempBar');
+  if (!anchor || !bar) return;
+
+  if (game && !game.done) {
+    anchor.hidden = true;
+    $('tempPopover').hidden = true;
+    return;
+  }
+
+  const hasValidSel = gridReady && sel !== null && C[sel] && !C[sel].x;
+  const hasTemps = tempStations.length > 0;
+  let focusedIdx = focusedTempId ? tempStations.findIndex(t => t.id === focusedTempId) : -1;
+  if (focusedIdx < 0) focusedTempId = null;
+
+  if (!hasValidSel && !hasTemps) {
+    tempPopOpen = false;
+    anchor.hidden = true;
+    $('tempPopover').hidden = true;
+    return;
+  }
+
+  anchor.hidden = false;
+  const partsHtml = [];
+
+  if (focusedIdx >= 0) {
+    partsHtml.push(`<button id="bPlaceTemp" type="button" class="temp-btn danger-soft">Xóa trạm này (T${focusedIdx + 1})</button>`);
+  } else if (hasValidSel) {
+    const existing = findTempAtCoord(C[sel].c);
+    if (existing) {
+      const exIdx = tempStations.indexOf(existing);
+      focusedTempId = existing.id;
+      partsHtml.push(`<button id="bPlaceTemp" type="button" class="temp-btn danger-soft">Xóa trạm này (T${exIdx + 1})</button>`);
+    } else {
+      partsHtml.push('<button id="bPlaceTemp" type="button" class="temp-btn primary">+ Thử đặt trạm</button>');
+    }
+  }
+
+  if (hasTemps) {
+    partsHtml.push(`<button id="bTempTogglePop" type="button" class="temp-btn ghost" aria-expanded="${tempPopOpen}">Trạm tạm (<span class="tnum">${tempStations.length}</span>)</button>`);
+    partsHtml.push('<button id="bTempQuickClear" type="button" class="temp-btn danger-ghost" title="Xóa toàn bộ trạm sạc tạm thời">Xóa tất cả</button>');
+  } else {
+    tempPopOpen = false;
+  }
+
+  bar.innerHTML = partsHtml.join('');
+
+  if ($('bPlaceTemp')) $('bPlaceTemp').onclick = toggleTempAtSelectedCell;
+  if ($('bTempTogglePop')) {
+    $('bTempTogglePop').onclick = () => {
+      tempPopOpen = !tempPopOpen;
+      Sound.snapMenuOpen(tempPopOpen);
+      renderTempUi();
+    };
+  }
+  if ($('bTempQuickClear')) $('bTempQuickClear').onclick = clearAllTempStations;
+
+  renderTempPopover();
+  requestAnimationFrame(syncTempAnchorPosition);
+}
+
+function initTempManager() {
+  $('tempCheckAll').addEventListener('change', e => {
+    if (e.target.checked) tempStations.forEach(t => selectedTempIds.add(t.id));
+    else selectedTempIds.clear();
+    renderTempPopover();
+  });
+  $('bCloseTempPop').addEventListener('click', () => {
+    tempPopOpen = false;
+    Sound.snapMenuOpen(false);
+    renderTempUi();
+  });
+  $('bTempDelSel').addEventListener('click', () => removeTempByIds([...selectedTempIds]));
+  $('bTempDelAllPop').addEventListener('click', clearAllTempStations);
+  $('tempList').addEventListener('change', e => {
+    const chk = e.target.closest('[data-temp-check]');
+    if (!chk) return;
+    if (chk.checked) selectedTempIds.add(chk.dataset.tempCheck);
+    else selectedTempIds.delete(chk.dataset.tempCheck);
+    renderTempPopover();
+  });
+  $('tempList').addEventListener('click', e => {
+    const delBtn = e.target.closest('[data-temp-del]');
+    if (delBtn) {
+      removeTempByIds([delBtn.dataset.tempDel]);
+      return;
+    }
+    const focusBtn = e.target.closest('[data-temp-focus]');
+    if (focusBtn) {
+      const t = tempStations.find(item => item.id === focusBtn.dataset.tempFocus);
+      if (!t) return;
+      if (prefersReducedMotion()) map.setView(t.latlng, Math.max(map.getZoom(), 14));
+      else map.flyTo(t.latlng, Math.max(map.getZoom(), 14), { duration: 0.5 });
+    }
+  });
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => syncTempAnchorPosition());
+    if ($('drawer')) ro.observe($('drawer'));
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', () => {
+      syncMapOverscan(false);
+      syncTempAnchorPosition();
+    });
+  }
+  renderTempLayers();
+  renderTempUi();
+}
+
 /* ===== Khởi động giao diện ===== */
+initCompassWheel();
 initSizeSwitcher();
 initSnapAndDrag();
+initTempManager();
 renderDock();
 setStatus(`Chọn một quận trên bản đồ hoặc từ thanh trên để xem lưới ${curSize} m.`);

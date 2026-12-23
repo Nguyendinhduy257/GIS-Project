@@ -13,7 +13,9 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div id="map" role="application" aria-label="Bản đồ tương tác tiềm năng đặt trạm sạc xe điện Hà Nội"></div>
+  <div id="mapStage" class="map-stage">
+    <div id="map" role="application" aria-label="Bản đồ tương tác tiềm năng đặt trạm sạc xe điện Hà Nội"></div>
+  </div>
 
   <!-- Top-Left Breadcrumb Pill -->
   <header id="topPill" class="glass pill-bar" aria-label="Điều hướng khu vực và cài đặt">
@@ -105,24 +107,82 @@
     </div>
   </div>
 
-  <!-- Top-Right Compass Rose (Đông - Tây - Nam - Bắc) -->
-  <button id="compass" type="button" class="glass compass" aria-label="La bàn định hướng Bắc, Đông, Nam, Tây. Bấm để căn giữa bản đồ" title="Bắc (trên) · Đông (phải) · Nam (dưới) · Tây (trái) — Bấm để căn giữa">
-    <svg class="compass-svg" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="21" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1"/>
-      <polygon points="32,12 36,32 32,29 28,32" fill="var(--accent)"/>
-      <polygon points="32,52 36,32 32,35 28,32" fill="currentColor" fill-opacity="0.32"/>
-      <polygon points="52,32 32,28 35,32 32,36" fill="currentColor" fill-opacity="0.24"/>
-      <polygon points="12,32 32,28 29,32 32,36" fill="currentColor" fill-opacity="0.24"/>
-      <circle cx="32" cy="32" r="2.5" fill="var(--ink)"/>
-      <text x="32" y="9" text-anchor="middle" class="cmp-n">B</text>
-      <text x="58" y="35" text-anchor="middle" class="cmp-d">Đ</text>
-      <text x="32" y="61" text-anchor="middle" class="cmp-d">N</text>
-      <text x="6" y="35" text-anchor="middle" class="cmp-d">T</text>
-    </svg>
-  </button>
+  <!-- Top-Right Mini Compass Indicator (State 1) -->
+  <div id="compassWrap" class="compass-wrap">
+    <div id="compass" class="glass compass" role="button" tabindex="0" aria-expanded="false" aria-label="La bàn mini — Bấm để mở vô lăng xoay bản đồ, nhấn đúp về hướng Bắc" title="Bấm mở vô lăng xoay · Nhấn đúp về Bắc (0°)">
+      <button id="bCompassNorth" type="button" class="cmp-mini-n" aria-label="Đưa bản đồ về hướng Bắc 0 độ" title="Bấm chữ N để về hướng Bắc (0°)">N</button>
+      <svg class="compass-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.2"/>
+        <g id="compassMiniNeedle" class="cmp-needle-group">
+          <polygon points="32,14 37,33 32,29.5 27,33" fill="var(--accent)"/>
+          <polygon points="32,50 36,33 32,35.5 28,33" fill="currentColor" fill-opacity="0.28"/>
+        </g>
+        <circle cx="32" cy="32" r="2.6" fill="var(--ink)"/>
+      </svg>
+      <span id="compassMiniDeg" class="cmp-mini-deg tnum" hidden>0°</span>
+    </div>
 
-  <!-- Context Status Pill + Bottom-Center Floating Action Dock -->
+    <!-- Expanded Steering-Wheel Compass (State 2 & 3, z-index 1090, compact corner overlay) -->
+    <section id="compassWheel" class="glass compass-wheel" role="dialog" aria-label="Vô lăng điều chỉnh góc xoay bản đồ" hidden>
+      <div class="cw-top">
+        <span class="cw-title">Góc nhìn bản đồ</span>
+        <button id="bCloseCompass" type="button" class="icon-btn cw-close" aria-label="Thu gọn la bàn" title="Thu gọn (Esc)">
+          <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="cwDial" class="cw-dial" role="slider" tabindex="0" aria-label="Xoay vô lăng điều chỉnh góc bản đồ" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
+        <svg id="cwSvg" class="cw-svg" viewBox="0 0 220 220" aria-hidden="true">
+          <g id="cwTicks"></g>
+          <circle class="cw-ring" cx="110" cy="110" r="68" fill="none" stroke-width="2"/>
+          <g id="cwRotor" class="cw-rotor">
+            <polygon class="cw-north-tri" points="110,27 114,34 106,34"/>
+            <polygon class="cw-pointer" points="110,55 117,74 110,70 103,74"/>
+          </g>
+          <circle class="cw-hub" cx="110" cy="110" r="7"/>
+        </svg>
+        <button id="cwNorthBtn" type="button" class="cw-cardinal cw-n" title="Bắt hướng Bắc (0°)">N</button>
+        <span class="cw-cardinal cw-e" aria-hidden="true">E</span>
+        <span class="cw-cardinal cw-s" aria-hidden="true">S</span>
+        <span class="cw-cardinal cw-w" aria-hidden="true">W</span>
+      </div>
+      <div class="cw-readout">
+        <div class="cw-deg-row">
+          <span id="cwDeg" class="cw-deg tnum">0°</span>
+          <span id="cwDir" class="cw-dir">Bắc · N</span>
+        </div>
+        <span id="cwDetent" class="cw-detent">Hướng Bắc chuẩn</span>
+        <span class="cw-hint">Kéo xoay · Lăn 1° · Shift+Lăn 10° · Đúp về Bắc</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Bottom-Center Unified Stack: Temp Bar + Status Pill + Floating Action Dock -->
   <div class="dock-anchor">
+    <div id="tempAnchor" class="temp-anchor" hidden>
+      <div id="tempPopover" class="glass temp-popover" role="dialog" aria-label="Quản lý trạm sạc tạm thời" hidden>
+        <div class="temp-pop-head">
+          <label class="temp-all-label">
+            <input id="tempCheckAll" type="checkbox">
+            <span>Chọn tất cả (<span id="tempTotalCount" class="tnum">0</span>)</span>
+          </label>
+          <button id="bCloseTempPop" type="button" class="icon-btn temp-close-btn" aria-label="Đóng danh sách trạm tạm" title="Đóng">
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div id="tempList" class="temp-list"></div>
+        <div class="temp-pop-foot">
+          <button id="bTempDelSel" type="button" class="temp-btn danger-soft" disabled>Xóa đã chọn (0)</button>
+          <button id="bTempDelAllPop" type="button" class="temp-btn danger-ghost">Xóa toàn bộ</button>
+        </div>
+      </div>
+      <div id="tempBar" class="glass temp-bar" role="toolbar" aria-label="Thao tác trạm sạc tạm thời"></div>
+    </div>
     <p id="statusTip" class="glass status-tip" role="status" aria-live="polite"></p>
     <nav id="dock" class="glass dock" role="toolbar" aria-label="Thao tác bản đồ"></nav>
   </div>
