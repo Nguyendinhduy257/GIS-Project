@@ -229,7 +229,8 @@ Overpass hay trả lỗi 502 — notebook có cơ chế thử lại và đổi m
 Nếu trình duyệt chặn file local, chạy một web server tạm:
 
 ```powershell
-python -m http.server 8000
+Set-Location "d:\OneDrive\Desktop\Dự án cuối kỳ Hệ thống thông tin không gian GIS\tram_sac_xe_dien"
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
 rồi mở http://localhost:8000/tro_choi_hn/

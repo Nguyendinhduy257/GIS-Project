@@ -122,6 +122,55 @@ PHẦN III. CÁC CHỨC NĂNG BỔ SUNG HỖ TRỢ TRẢI NGHIỆM (WEB GIS)
    - Top 10 toàn Hà Nội, Top 10 từng quận, Bảng xếp hạng 31 khu vực và bản đồ
      nhiệt toàn thành phố.
 
+--------------------------------------------------------------------------------
+PHẦN IV. THƯ VIỆN & CÔNG CỤ CỐT LÕI (MỤC ĐÍCH SỬ DỤNG CỤ THỂ)
+--------------------------------------------------------------------------------
+
+1. Nhóm Lõi GIS Python (chạy trong Notebook chính v2 & script xuất lưới):
+   - GeoPandas (1.2.0): Đọc/ghi dữ liệu không gian (.gpkg, .geojson), chuyển hệ
+     tọa độ to_crs(32648/4326), nối không gian (sjoin), giao cắt đa giác
+     (overlay), gộp vùng (dissolve) và xuất CSDL ket_qua/hn_luoi_diem.gpkg.
+   - Shapely (2.2.0): Tạo ô lưới vuông (box), tính tâm/diện tích, sửa hình học
+     (make_valid), tách Lý Thái Tổ khỏi Hoàn Kiếm (difference), gộp mặt nước
+     (union_all) và tăng tốc tìm khoảng cách gần nhất bằng chỉ mục STRtree.
+   - PyProj (3.7.2): Động cơ chuyển đổi hệ tọa độ chính xác giữa WGS 84 độ
+     (EPSG:4326) và UTM zone 48N mét (EPSG:32648).
+   - Rasterio (1.4.4) & Rasterstats (0.21.0): Đọc, cắt raster dân số WorldPop
+     100 m (vnm_ppp_2020.tif -> pop_clip.tif) và tổng hợp dân số theo từng ô
+     lưới qua zonal_stats.
+   - OSMnx (2.1.1) & Requests (2.34.2): Truy vấn ranh giới 31 khu vực từ
+     Nominatim và tải lớp đường trục, chung cư, POI, mặt nước, trạm sạc từ
+     OpenStreetMap (Overpass API) kèm lưu cache cục bộ.
+
+2. Nhóm Tính toán Toán học, Thống kê & Trực quan hóa Phân tích:
+   - NumPy (2.4.6): Tính trị riêng/vector riêng ma trận AHP (np.linalg.eig) để
+     rút ra trọng số và tỷ số nhất quán CR; chuẩn hóa log1p, phân vị percentile
+     và chạy mô phỏng độ nhạy Monte Carlo.
+   - Pandas (3.0.6): Tổng hợp bảng xếp hạng 31 khu vực, Top 10, tính tương quan
+     hạng Spearman trong thử nghiệm MAUP (200/250/500 m) và xuất CSV.
+   - Matplotlib (3.11.2): Vẽ bản đồ tĩnh chuẩn in ấn 300 DPI (hn_ban_do_tinh.png
+     có thước tỷ lệ, hướng Bắc, chú giải 6 mức + NaN) và biểu đồ phân tích.
+   - Folium (0.20.0) & Mapclassify (2.10.0): Xuất bản đồ tương tác HTML và phân
+     lớp ngưỡng hiển thị ngay trong notebook.
+
+3. Nhóm Web GIS Tương tác (tro_choi_hn/ — thuần Client, không cần Backend):
+   - Leaflet (1.9.4, nhúng cục bộ vendor/leaflet/): Dựng bản đồ nền ArcGIS
+     (World_Street_Map / World_Topo_Map), lớp ranh giới 31 quận (L.geoJSON),
+     lớp lưới 200/250/500 m trên Canvas (L.canvas), ghim trạm & vòng 2 km.
+   - HTML5 Canvas 2D API & Vanilla JS (ES6): Vẽ hàng nghìn ô lưới mượt mà và
+     tính lại điểm AHP động theo thời gian thực khi đặt/xóa trạm tạm thời.
+   - Web APIs chuẩn trình duyệt: localStorage (lưu trạm tạm, kích thước lưới,
+     theme Sáng/Đêm, vị trí Snap/kéo thả), Pointer Events (xoay la bàn vô-lăng
+     360° & kéo thả panel), Web Audio API (tổng hợp âm thanh không cần MP3),
+     ResizeObserver (chống đè thanh thao tác đáy ở mọi mức zoom).
+
+4. Công cụ Hạ tầng & Kiểm định Độc lập:
+   - Conda / Anaconda (environment.yml -> môi trường evgis) & JupyterLab: Đóng
+     gói phiên bản thư viện GIS đồng nhất và vận hành toàn bộ quy trình tái lập.
+   - QGIS (3.44.15 LTR): Mở, kiểm chứng trực quan CSDL không gian .gpkg và
+     topology ngoài môi trường Python.
+   - Git + Git LFS: Quản lý phiên bản mã nguồn và lưu trữ tệp raster 187,8 MB.
+
 ================================================================================
 GIẢ ĐỊNH & HẠN CHẾ CHÍNH CẦN LƯU Ý KHI TRÌNH BÀY
 ================================================================================
