@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="vi" data-theme="dark" data-mode="command">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GeoFusion 3D — Bản đồ WebGL 3D tiềm năng trạm sạc xe điện Hà Nội</title>
+  <link rel="preconnect" href="https://server.arcgisonline.com">
+  <link rel="preconnect" href="https://services.arcgisonline.com">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="../tro_choi_hn/station/styles.css">
+  <link rel="stylesheet" href="../tro_choi_hn/grid_opacity/styles.css">
+  <link rel="stylesheet" href="../tro_choi_hn/snap_layout/styles.css">
+</head>
+<body>
+  <div id="map" role="application" aria-label="Bản đồ WebGL 3D tiềm năng đặt trạm sạc xe điện Hà Nội"></div>
+
+  <!-- Top-Left Breadcrumb Pill -->
+  <header id="topPill" class="glass pill-bar" aria-label="Điều hướng khu vực và độ phân giải lưới">
+    <button id="bHome" type="button" class="pill-brand" title="Về toàn cảnh Hà Nội">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>
+      </svg>
+      <span data-i18n="brand_3d">Hà Nội 3D</span>
+    </button>
+    <span class="crumb-sep" aria-hidden="true">/</span>
+    <label class="select-wrap" for="districtSelect">
+      <span class="sr-only">Chọn khu vực</span>
+      <select id="districtSelect" aria-label="Chọn khu vực phân tích">
+        <option value="" data-i18n="all_districts">Toàn Hà Nội (31)</option>
+      </select>
+    </label>
+    <div id="sizeSeg" class="size-seg" role="radiogroup" aria-label="Kích thước ô lưới">
+      <button type="button" class="size-btn" data-size="200" role="radio" aria-checked="false">200m</button>
+      <button type="button" class="size-btn" data-size="250" role="radio" aria-checked="true">250m</button>
+      <button type="button" class="size-btn" data-size="500" role="radio" aria-checked="false">500m</button>
+    </div>
+    <label class="size-select-wrap" for="sizeSelect">
+      <span class="sr-only">Kích thước ô lưới</span>
+      <select id="sizeSelect" aria-label="Chọn kích thước ô lưới">
+        <option value="200">200m</option>
+        <option value="250" selected>250m</option>
+        <option value="500">500m</option>
+      </select>
+    </label>
+    <span class="pill-divider" aria-hidden="true"></span>
+    <button id="bPitch" type="button" class="pitch-btn tnum" aria-pressed="true" title="Chuyển góc nghiêng 2D (0°) / 3D (54°)">3D</button>
+    <button id="bLang" type="button" class="icon-btn" style="font-size:11px;font-weight:700;width:auto;padding:0 8px" title="Chuyển ngôn ngữ Tiếng Việt / English">VI</button>
+    <button id="bSnap" type="button" class="icon-btn" aria-expanded="false" aria-label="Chọn bố cục Snap" title="Bố cục Snap">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="8" height="8" rx="1.5"/>
+        <rect x="13" y="3" width="8" height="8" rx="1.5"/>
+        <rect x="3" y="13" width="18" height="8" rx="1.5"/>
+      </svg>
+    </button>
+    <button id="bSound" type="button" class="icon-btn" aria-label="Bật hoặc tắt âm thanh phản hồi" aria-pressed="true" title="Âm thanh: Bật">
+      <svg id="icoSoundOn" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+      </svg>
+      <svg id="icoSoundOff" class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <line x1="22" y1="9" x2="16" y2="15"/>
+        <line x1="16" y1="9" x2="22" y2="15"/>
+      </svg>
+    </button>
+  </header>
+
+  <!-- 4 Chế độ bản đồ (Tối giản · Mặc định · Ban đêm · Vệ tinh) + Smart Opacity Control -->
+  <div id="modeBar" class="glass mode-bar" role="radiogroup" aria-label="Chế độ hiển thị bản đồ 3D">
+    <button type="button" class="mode-btn" data-mode="explore" role="radio" aria-checked="false" data-i18n="mode_explore" data-i18n-title="mode_explore_tip" title="Tối giản: Nền sáng dịu mắt, lược bớt nhiễu để tập trung vào trạm sạc &amp; ranh giới">Tối giản</button>
+    <button type="button" class="mode-btn" data-mode="analysis" role="radio" aria-checked="false" data-i18n="mode_analysis" data-i18n-title="mode_analysis_tip" title="Mặc định: Bản đồ địa hình chuẩn, góc nhìn phẳng đo đạc &amp; phân tích AHP">Mặc định</button>
+    <button type="button" class="mode-btn" data-mode="command" role="radio" aria-checked="true" data-i18n="mode_command" data-i18n-title="mode_command_tip" title="Ban đêm: Nền tối tương phản cao, nổi bật khối tiềm năng &amp; vùng phủ 2 km">Ban đêm</button>
+    <button type="button" class="mode-btn" data-mode="satellite" role="radio" aria-checked="false" data-i18n="mode_satellite" data-i18n-title="mode_satellite_tip" title="Vệ tinh: Ảnh vệ tinh thực tế kết hợp lưới/khối 3D để đối chiếu thực địa">Vệ tinh</button>
+    <span class="mode-sep" aria-hidden="true"></span>
+    <span id="gridOpacityMount"></span>
+    <span class="mode-sep" aria-hidden="true"></span>
+    <a class="mode-link" href="../tro_choi_hn_2d/" data-i18n="switch_to_2d" title="Mở phiên bản Leaflet 2D">2D ↗</a>
+  </div>
+
+  <!-- Snap Layouts Popover -->
+  <div id="snapMenu" class="glass snap-menu" role="dialog" aria-label="Chọn bố cục Snap" hidden>
+    <div class="snap-menu-head">
+      <span class="snap-menu-title">Bố cục Snap</span>
+      <span class="snap-menu-hint">Chọn để xếp cả 2 thanh</span>
+    </div>
+    <div class="snap-grid">
+      <button type="button" class="snap-card" data-snap="right" aria-pressed="true">
+        <span class="snap-preview" aria-hidden="true">
+          <span class="sp-zone sp-r-drawer"></span>
+          <span class="sp-zone sp-r-legend"></span>
+        </span>
+        <span class="snap-label">Phải – Trái</span>
+      </button>
+      <button type="button" class="snap-card" data-snap="left" aria-pressed="false">
+        <span class="snap-preview" aria-hidden="true">
+          <span class="sp-zone sp-l-drawer"></span>
+          <span class="sp-zone sp-l-legend"></span>
+        </span>
+        <span class="snap-label">Trái – Phải</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-Right 3-State Steering Compass (controls native WebGL bearing) -->
+  <div id="compassWrap" class="compass-wrap">
+    <div id="compass" class="glass compass" role="button" tabindex="0" aria-expanded="false" aria-label="La bàn mini — Bấm mở vô lăng xoay 3D, nhấn đúp về Bắc" title="Bấm mở vô lăng xoay · Nhấn đúp về Bắc (0°)">
+      <button id="bCompassNorth" type="button" class="cmp-mini-n" aria-label="Đưa bản đồ về hướng Bắc 0 độ" title="Bấm chữ N về hướng Bắc (0°)">N</button>
+      <svg class="compass-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.2"/>
+        <g id="compassMiniNeedle" class="cmp-needle-group">
+          <polygon points="32,14 37,33 32,29.5 27,33" fill="var(--accent)"/>
+          <polygon points="32,50 36,33 32,35.5 28,33" fill="currentColor" fill-opacity="0.28"/>
+        </g>
+        <circle cx="32" cy="32" r="2.6" fill="var(--ink)"/>
+      </svg>
+      <span id="compassMiniDeg" class="cmp-mini-deg tnum" hidden>0°</span>
+    </div>
+
+    <section id="compassWheel" class="glass compass-wheel" role="dialog" aria-label="Vô lăng điều chỉnh góc xoay bản đồ 3D" hidden>
+      <div class="cw-top">
+        <span class="cw-title">Góc nhìn 3D (Bearing)</span>
+        <button id="bCloseCompass" type="button" class="icon-btn cw-close" aria-label="Thu gọn la bàn" title="Thu gọn (Esc)">
+          <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <div id="cwDial" class="cw-dial" role="slider" tabindex="0" aria-label="Xoay vô lăng điều chỉnh góc bản đồ 3D" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0">
+        <svg id="cwSvg" class="cw-svg" viewBox="0 0 220 220" aria-hidden="true">
+          <g id="cwTicks"></g>
+          <circle class="cw-ring" cx="110" cy="110" r="68" fill="none" stroke-width="2"/>
+          <g id="cwRotor" class="cw-rotor">
+            <polygon class="cw-north-tri" points="110,27 114,34 106,34"/>
+            <polygon class="cw-pointer" points="110,55 117,74 110,70 103,74"/>
+          </g>
+          <circle class="cw-hub" cx="110" cy="110" r="7"/>
+        </svg>
+        <button id="cwNorthBtn" type="button" class="cw-cardinal cw-n" title="Bắt hướng Bắc (0°)">N</button>
+        <span class="cw-cardinal cw-e" aria-hidden="true">E</span>
+        <span class="cw-cardinal cw-s" aria-hidden="true">S</span>
+        <span class="cw-cardinal cw-w" aria-hidden="true">W</span>
+      </div>
+      <div class="cw-readout">
+        <div class="cw-deg-row">
+          <span id="cwDeg" class="cw-deg tnum">0°</span>
+          <span id="cwDir" class="cw-dir">Bắc · N</span>
+        </div>
+        <span id="cwDetent" class="cw-detent">Hướng Bắc chuẩn</span>
+        <span class="cw-hint">Kéo xoay · Lăn 1° · Shift+Lăn 10° · Chuột phải nghiêng 3D</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- Bottom-Center Unified Stack: Temp Bar + Status Pill + Floating Action Dock -->
+  <div class="dock-anchor">
+    <div id="tempAnchor" class="temp-anchor" hidden>
+      <div id="tempPopover" class="glass temp-popover" role="dialog" aria-label="Quản lý trạm sạc tạm thời" hidden>
+        <div class="temp-pop-head">
+          <label class="temp-all-label">
+            <input id="tempCheckAll" type="checkbox">
+            <span>Chọn tất cả (<span id="tempTotalCount" class="tnum">0</span>)</span>
+          </label>
+          <button id="bCloseTempPop" type="button" class="icon-btn temp-close-btn" aria-label="Đóng danh sách trạm tạm" title="Đóng">
+            <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div id="tempList" class="temp-list"></div>
+        <div class="temp-pop-foot">
+          <button id="bTempDelSel" type="button" class="temp-btn danger-soft" disabled>Xóa đã chọn (0)</button>
+          <button id="bTempDelAllPop" type="button" class="temp-btn danger-ghost">Xóa toàn bộ</button>
+        </div>
+      </div>
+      <div id="tempBar" class="glass temp-bar" role="toolbar" aria-label="Thao tác trạm sạc tạm thời"></div>
+    </div>
+    <p id="statusTip" class="glass status-tip" role="status" aria-live="polite"></p>
+    <nav id="dock" class="glass dock" role="toolbar" aria-label="Thao tác bản đồ 3D"></nav>
+  </div>
+
+  <!-- Right Slide-Over Drawer (Desktop) / Bottom Sheet (Mobile) -->
+  <aside id="drawer" class="glass drawer" aria-label="Bảng thông tin chi tiết" aria-hidden="true">
+    <div class="drawer-head" title="Nhấn giữ để di chuyển bảng">
+      <div class="drawer-titles">
+        <h2 id="drawerTitle">Chi tiết</h2>
+        <p id="drawerSub" class="drawer-sub"></p>
+      </div>
+      <div class="head-actions">
+        <svg class="drag-grip" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="4" r="1.2"/><circle cx="11" cy="4" r="1.2"/>
+          <circle cx="5" cy="8" r="1.2"/><circle cx="11" cy="8" r="1.2"/>
+          <circle cx="5" cy="12" r="1.2"/><circle cx="11" cy="12" r="1.2"/>
+        </svg>
+        <button id="bCloseDrawer" type="button" class="icon-btn" aria-label="Đóng bảng chi tiết" title="Đóng (Esc)">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/>
+            <line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div id="drawerBody" class="drawer-body"></div>
+  </aside>
+
+  <!-- Compact Legend Strip -->
+  <section id="legendStrip" class="glass legend-strip" aria-label="Chú giải mức tiềm năng">
+    <div class="legend-head" title="Nhấn giữ để di chuyển chú thích">
+      <span class="legend-title-wrap">
+        <svg class="drag-grip" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="4" r="1.2"/><circle cx="11" cy="4" r="1.2"/>
+          <circle cx="5" cy="8" r="1.2"/><circle cx="11" cy="8" r="1.2"/>
+          <circle cx="5" cy="12" r="1.2"/><circle cx="11" cy="12" r="1.2"/>
+        </svg>
+        <span class="legend-title" data-i18n="legend_title">Mức tiềm năng</span>
+      </span>
+      <button id="bToggleLegend" type="button" class="legend-toggle" aria-expanded="true" aria-label="Thu gọn chú giải">
+        <svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+    </div>
+    <div id="legendBody" class="legend-body"></div>
+  </section>
+
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="../tro_choi_hn/data/hn.js"></script>
+  <script src="../tro_choi_hn/data/hn_scales.js"></script>
+  <script src="../tro_choi_hn/data/hn_stations_detail.js"></script>
+  <script src="../tro_choi_hn/data/station_photos_curated.js"></script>
+  <script src="../tro_choi_hn/data/station_real_gallery.js"></script>
+  <script src="../tro_choi_hn/i18n/dict.js"></script>
+  <script src="../tro_choi_hn/i18n/index.js"></script>
+  <script src="../tro_choi_hn/grid_opacity/control.js"></script>
+  <script src="../tro_choi_hn/snap_layout/control.js"></script>
+  <script src="../tro_choi_hn/station/config.js"></script>
+  <script src="../tro_choi_hn/station/store.js"></script>
+  <script src="../tro_choi_hn/station/enrichment.js"></script>
+  <script src="../tro_choi_hn/station/photo_service.js"></script>
+  <script src="../tro_choi_hn/station/overlay_ui.js"></script>
+  <script src="../tro_choi_hn/station/detail_view.js"></script>
+  <script src="../tro_choi_hn/station/index.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -446,6 +446,26 @@ Danh sách đầy đủ 93 vị trí (3 vị trí × 31 khu vực) được lưu
 
 - **Kết quả bản hai quận (giai đoạn thí điểm):** `ket_qua/ban_do.html`, `ket_qua/top10.csv`, `ket_qua/do_nhay.png`.
 
+#### Hệ thống Web GIS tương tác song song (2D Leaflet & 3D MapLibre GL JS)
+
+Bên cạnh bản đồ tĩnh và tệp HTML xuất từ Folium, dự án phát triển hệ thống Web GIS trực quan hóa đa lớp song song gồm phiên bản **2D (`tro_choi_hn_2d/`, Leaflet 1.9.4)** và **3D (`tro_choi_hn_3d/`, MapLibre GL JS WebGL 3D)** dùng chung kho dữ liệu không gian đa tỷ lệ (`200 m / 250 m / 500 m`) và kiến trúc module tách biệt (`tro_choi_hn/station/`, `tro_choi_hn/i18n/`, `tro_choi_hn/grid_opacity/`):
+
+- **4 chế độ hiển thị chuẩn hóa công dụng:** `Tối giản` (*Minimal*), `Mặc định` (*Default* — bản đồ địa hình chuẩn đo đạc AHP), `Ban đêm` (*Night* — nền tối tương phản cao nhấn mạnh cột 3D và vùng phủ 2 km) và `Vệ tinh` (*Satellite* — ảnh vệ tinh thực tế Esri World Imagery).
+- **Interactive Station Discovery & Smart Marker Clustering:** Chuẩn hóa **250 trạm sạc** bên trong ranh giới 31 quận/huyện Hà Nội (`station_id` duy nhất `HN_STN_001`–`HN_STN_250`, reverse-geocode đúng tên đường/phường theo tọa độ), gom cụm thông minh khi thu nhỏ, 4 trạng thái tương tác (Default / Hover preview / Click chi tiết / Immersive Focus kèm đường nối SVG), tích hợp kho ảnh thực tế trạm sạc Hà Nội, cơ chế bình chọn `Hữu ích` & khóa xóa ảnh đạt ngưỡng, và liên kết `Chỉ đường` trỏ đúng tên trạm sạc trên Google Maps.
+- **Smart Opacity Control & Đa ngôn ngữ (`VI ↔ EN`):** Thanh trượt tinh chỉnh độ mờ lớp lưới liên tục `0%–100%` (bước 1%, 7 mức chỉnh nhanh, cuộn chuột, ghi nhớ mức gần nhất) chỉ làm mờ riêng lớp lưới để soi nền vệ tinh phía dưới; hỗ trợ chuyển đổi tức thì **Tiếng Việt ↔ Tiếng Anh** cho toàn bộ giao diện, 31 tên quận/huyện, bảng 5 tiêu chí AHP và thông tin trạm sạc.
+
+![Hình 5.3. Giao diện Web GIS 2D toàn cảnh 31 khu vực Hà Nội (chế độ Tối giản, gom cụm 250 trạm sạc)](../ket_qua/hinh_giao_dien/shot_01_2d_overview.png)
+
+![Hình 5.4. Bản đồ nhiệt 6 mức tiềm năng 2D tại quận Ba Đình và bảng phân tích chi tiết 5 tiêu chí AHP](../ket_qua/hinh_giao_dien/shot_02_2d_district_ahp.png)
+
+![Hình 5.5. Trải nghiệm khám phá trạm sạc (Interactive Station Discovery) trên nền Vệ tinh 2D với lưới mờ 25% và đường nối SVG](../ket_qua/hinh_giao_dien/shot_03_2d_station_satellite.png)
+
+![Hình 5.6. Phiên bản WebGL 3D chế độ Ban đêm hiển thị cột khối fill-extrusion theo điểm tiềm năng AHP tại quận Ba Đình](../ket_qua/hinh_giao_dien/shot_04_3d_night_extrude.png)
+
+![Hình 5.7. Bộ điều khiển độ mờ thông minh (Smart Opacity Control — 25%) trên nền Vệ tinh 3D cho phép soi thực địa bên dưới khối lưới](../ket_qua/hinh_giao_dien/shot_05_3d_satellite_opacity.png)
+
+![Hình 5.8. Chế độ đa ngôn ngữ Tiếng Anh (EN) đồng bộ giao diện, địa danh, địa chỉ và thông số trạm sạc trên bản đồ 3D](../ket_qua/hinh_giao_dien/shot_06_3d_station_en.png)
+
 ### 5.6. Độ nhạy của mô hình
 
 Kết quả 1.000 lần mô phỏng trọng số:
@@ -609,11 +629,20 @@ tram_sac_xe_dien/
 │  ├─ hn_top3_moi_quan.csv                                 # top 3 mỗi quận
 │  ├─ hn_maup.csv                                          # kết quả thử nghiệm MAUP 200/250/500 m
 │  ├─ hn_so_sanh_quan.png                                  # biểu đồ so sánh
-│  └─ hn_do_nhay.png                                       # biểu đồ độ nhạy
+│  ├─ hn_do_nhay.png                                       # biểu đồ độ nhạy
+│  └─ hinh_giao_dien/                                      # bộ 6 ảnh giao diện Web GIS 2D & 3D (1440×900)
 ├─ bao_cao/
 │  ├─ khung_bao_cao.md
 │  └─ bao_cao.md                                           # tài liệu này
-├─ tro_choi_hn/                                            # bản đồ/game tương tác
+├─ tro_choi_hn/                                            # lõi dữ liệu & module dùng chung cho Web GIS
+│  ├─ data/                                                # lưới 200/250/500 m, 250 trạm chuẩn hóa, danh mục ảnh
+│  ├─ assets/real_photos/                                  # 44 ảnh thực tế trạm sạc Hà Nội đã tối ưu
+│  ├─ station/                                             # 7 module JS + CSS Interactive Station Discovery
+│  ├─ i18n/                                                # từ điển & bộ chuyển ngôn ngữ VI ↔ EN
+│  └─ grid_opacity/                                        # bộ điều khiển độ mờ lớp lưới Smart Opacity Control
+├─ tro_choi_hn_2d/                                         # ứng dụng Web GIS 2D (Leaflet 1.9.4)
+├─ tro_choi_hn_3d/                                         # ứng dụng Web GIS 3D (MapLibre GL JS WebGL 3D)
+├─ scripts/                                                # script chuẩn hóa trạm, reverse-geocode, tối ưu ảnh
 └─ environment.yml                                         # môi trường Conda `evgis`
 ```
 

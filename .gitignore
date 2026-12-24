@@ -7,8 +7,14 @@ __pycache__/
 # Cache Overpass (tự sinh lại khi chạy notebook)
 cache/
 
+# Ảnh gốc dung lượng lớn (đã nén sang tro_choi_hn/assets/real_photos/)
+Image/
+image/
+
 # Tệp tạm
 *.tmp
 *.log
+~$*
+.serena/
 .DS_Store
 Thumbs.db

@@ -1,0 +1,121 @@
+/* Module: tro_choi_hn/snap_layout/styles.css
+ * Giao diện Snap Layouts (Phải–Trái · Trái–Phải · Gọn Đáy) & kéo thả #drawer / #legendStrip
+ */
+.snap-menu {
+  position: fixed;
+  z-index: 1090;
+  width: 228px;
+  padding: 12px 13px;
+  border-radius: 16px;
+  box-shadow: var(--shadow-lg);
+}
+.snap-menu[hidden] { display: none; }
+.snap-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.snap-menu-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.snap-menu-hint { font-size: 10.5px; color: var(--ink-muted); }
+
+.snap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.snap-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 5px;
+  border-radius: 12px;
+  border: 1.5px solid var(--hairline);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color 140ms, background 140ms, color 140ms;
+}
+.snap-card:hover { border-color: var(--accent); color: var(--ink); }
+.snap-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.snap-preview {
+  position: relative;
+  width: 64px;
+  height: 40px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline-strong);
+  background: rgba(148, 163, 184, 0.12);
+  overflow: hidden;
+}
+.sp-zone {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--accent);
+  opacity: 0.78;
+}
+.sp-r-drawer { top: 4px; right: 4px; width: 20px; height: 32px; }
+.sp-r-legend { bottom: 4px; left: 4px; width: 24px; height: 14px; opacity: 0.55; }
+.sp-l-drawer { top: 4px; left: 4px; width: 20px; height: 32px; }
+.sp-l-legend { bottom: 4px; right: 4px; width: 24px; height: 14px; opacity: 0.55; }
+.sp-b-drawer { top: 4px; right: 4px; width: 20px; height: 22px; }
+.sp-b-legend { bottom: 4px; right: 4px; width: 32px; height: 10px; opacity: 0.55; }
+.snap-label { font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+
+/* Tay nắm kéo thả cho #drawer & #legendStrip */
+.head-actions { display: flex; align-items: center; gap: 6px; }
+.legend-title-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.drag-grip {
+  width: 14px;
+  height: 14px;
+  color: var(--ink-muted);
+  opacity: 0.7;
+  flex: none;
+}
+#drawer .drawer-head,
+#legendStrip .legend-head {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+#drawer.is-dragging,
+#legendStrip.is-dragging {
+  transition: none !important;
+  cursor: grabbing;
+}
+#drawer.is-dragging .drawer-head,
+#legendStrip.is-dragging .legend-head { cursor: grabbing; }
+
+/* Trạng thái bố cục Snap (Desktop > 720px) */
+@media (min-width: 721px) {
+  body.snap-left #drawer {
+    left: 16px;
+    right: auto;
+    transform: translateX(-110%);
+  }
+  body.snap-left #drawer.open { transform: translateX(0); }
+  body.snap-left #legendStrip { left: auto; right: 16px; bottom: 16px; }
+
+  #drawer.is-free,
+  #legendStrip.is-free {
+    right: auto !important;
+    bottom: auto !important;
+  }
+  #drawer.is-free {
+    transform: none !important;
+    max-height: calc(100vh - 92px);
+    display: flex;
+    flex-direction: column;
+  }
+  #drawer.is-free .drawer-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  #drawer.is-free:not(.open) { opacity: 0; pointer-events: none; }
+}

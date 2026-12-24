@@ -232,6 +232,10 @@ Nếu trình duyệt chặn file local, chạy một web server tạm:
 Set-Location "d:\OneDrive\Desktop\Dự án cuối kỳ Hệ thống thông tin không gian GIS\tram_sac_xe_dien"
 python -m http.server 8000 --bind 127.0.0.1
 ```
+hoặc sử dụng:
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 -d "d:\OneDrive\Desktop\Dự án cuối kỳ Hệ thống thông tin không gian GIS\tram_sac_xe_dien"
+```
 
 rồi mở http://localhost:8000/tro_choi_hn/
 
